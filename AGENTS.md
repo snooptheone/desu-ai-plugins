@@ -53,6 +53,8 @@ A marketplace repo for Claude Code plugins. Currently ships three plugins:
   left unset by default for exactly this reason — only set it for models
   that take effort as a separate parameter (e.g. `claude-sonnet-4-6`,
   `gpt-oss-120b-medium`).
+- `plugins/desustack/hooks/mattpocock.py` is a module two hooks share, not a hook. The output shape below is for
+  PreToolUse: `Stop` and `UserPromptExpansion` block with a top-level `decision`/`reason`.
 - Hooks must print **nothing** to allow, and to block print
   `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
   "permissionDecisionReason": "..."}}`. The old `{"decision": "allow"|"block"}` shape is
