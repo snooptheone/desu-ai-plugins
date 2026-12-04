@@ -7,6 +7,7 @@ H="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hooks" && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 export HOME="$T/home"
+unset XDG_STATE_HOME CLAUDE_CONFIG_DIR
 mkdir -p "$HOME/.claude"
 
 pass=0
@@ -140,27 +141,242 @@ done
 
 # --- implement-review-gate
 G=implement-review-gate.py
-armed="$T/armed.jsonl"
-printf '%s\n' '{"type":"user","message":{"content":"<command-name>/mattpocock-skills:implement</command-name>"}}' > "$armed"
-reviewed="$T/reviewed.jsonl"
-cp "$armed" "$reviewed"
-printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Skill","input":{"skill":"mattpocock-skills:code-review"}}]}}' >> "$reviewed"
-bare="$T/bare.jsonl"
-printf '%s\n' '{"type":"user","message":{"content":"<command-name>/implement</command-name>"}}' > "$bare"
-briefed="$T/briefed.jsonl"
-printf '%s\n' '{"type":"user","message":{"content":"do the work\nREVIEW-GATE: mattpocock-skills:code-review\n"}}' > "$briefed"
+say() { printf '%s\n' "$2" >> "$1"; } # transcript line
+typed() { jq -nc --arg c "$2" '{type:"user",message:{content:$c}}' >> "$1"; }
+skill_call() { jq -nc --arg s "$2" '{type:"assistant",message:{content:[{type:"tool_use",name:"Skill",input:{skill:$s}}]}}' >> "$1"; }
+stopped() { jq -nc --arg e "${2:-}" '{type:"system",subtype:"stop_hook_summary",hookErrors:(if $e=="" then [] else [$e] end)}' >> "$1"; }
+implement() { skill_load "$1" "$HOME/.claude/skills/implement"; }
+review() { skill_load "$1" "$HOME/.claude/skills/code-review"; }
+git_run() { # file command [is_error]
+  jq -nc --arg c "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"c1",name:"Bash",input:{command:$c}}]}}' >> "$1"
+  jq -nc --argjson e "${3:-false}" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"c1",is_error:$e}]}}' >> "$1"
+}
+skill_load() { # file folder [isMeta]
+  jq -nc --arg c "Base directory for this skill: $2"$'\n\nbody' --argjson m "${3:-true}" \
+    '{type:"user",isMeta:$m,message:{content:[{type:"text",text:$c}]}}' >> "$1"
+}
+stop_event() { jq -nc --arg t "$1" --argjson a "${2:-false}" '{hook_event_name:"Stop",transcript_path:$t,stop_hook_active:$a}'; }
+case_() { c="$T/case-$1.jsonl"; : > "$c"; [ -n "${2:-}" ] && cat "$2" >> "$c"; } # sets $c, optionally copying a base
+blocked() { # name, event
+  local out
+  out="$(printf '%s' "$2" | run $G)"
+  case "$out" in *'"decision": "block"'*) check "$1" 0 "$out" ;; *) check "$1" 1 "$out" ;; esac
+}
+
+mkdir -p "$HOME/.agents/skills/implement" "$HOME/.agents/skills/code-review" "$HOME/.claude/skills"
+ln -s "$HOME/.agents/skills/implement" "$HOME/.claude/skills/implement"
+ln -s "$HOME/.agents/skills/code-review" "$HOME/.claude/skills/code-review"
+lock() { # source of implement, source of code-review
+  jq -nc --arg i "$1" --arg r "$2" '{skills:{implement:{source:$i},"code-review":{source:$r}}}' > "$HOME/.agents/.skill-lock.json"
+}
+m=mattpocock/skills
+lock $m $m
+
+case_ armed; armed="$c"; implement "$c"
+allow   "gate: implement without a commit may stop"      $G "$(stop_event "$c")"
+case_ done "$armed"; git_run "$c" 'git commit -m x'; done_="$c"
+blocked "gate: commit after implement, no review"        "$(stop_event "$c")"
+contains "gate: second stop only warns"                  $G "$(stop_event "$c" true)" 'systemMessage'
+case "$(printf '%s' "$(stop_event "$c" true)" | run $G)" in *'"decision"'*) check "gate: second stop does not block" 1 "" ;; *) check "gate: second stop does not block" 0 "" ;; esac
+case_ after "$done_"; review "$c"; ok="$c"
+allow   "gate: review after the commit counts"           $G "$(stop_event "$c")"
+case_ before "$armed"; review "$c"; git_run "$c" 'git commit -m x'
+allow   "gate: review before the commit counts"          $G "$(stop_event "$c")"
+case_ failed "$armed"; git_run "$c" 'git commit -m x' true
+allow   "gate: a failed commit does not count"           $G "$(stop_event "$c")"
+case_ early; git_run "$c" 'git commit -m x'; implement "$c"
+allow   "gate: a commit before implement does not count" $G "$(stop_event "$c")"
+case_ nobody; git_run "$c" 'git commit -m x'
+allow   "gate: a commit without implement is free"       $G "$(stop_event "$c")"
+
+# a commit is judged by the first Stop after it
+case_ next "$done_"; stopped "$c"
+allow   "gate: an already judged commit does not block again" $G "$(stop_event "$c")"
+case_ reblock "$done_"; stopped "$c" 'The implement skill requires a code review, and this session'
+blocked "gate: the Stop it blocked has not judged the commit" "$(stop_event "$c")"
+case_ other "$done_"; stopped "$c" 'some other hook failed'
+allow   "gate: another hook's error still ends the turn"  $G "$(stop_event "$c")"
+case_ compact "$done_"; typed "$c" 'This session is being continued'; typed "$c" '<task-notification>done</task-notification>'
+blocked "gate: compaction or a notification mid-turn keeps the commit" "$(stop_event "$c")"
+case_ ticket2 "$ok"; stopped "$c"; git_run "$c" 'git commit -m y'
+blocked "gate: a review covers one judged commit, not the whole session" "$(stop_event "$c")"
+case_ later "$armed"; review "$c"; stopped "$c"; git_run "$c" 'git commit -m x'
+allow   "gate: a review with no commit yet carries to the next turn" $G "$(stop_event "$c")"
+
+# subagents write their own transcript next to the session's
+case_ sub "$armed"; main="$c"; d="${c%.jsonl}/subagents/workflows"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m x'
+blocked "gate: a subagent commit counts"                 "$(stop_event "$main")"
+review "$main"
+allow   "gate: a review covers a subagent commit"        $G "$(stop_event "$main")"
+case_ subtime; typed "$c" 'x'; main="$c"
+jq -nc --arg c "Base directory for this skill: $HOME/.claude/skills/implement" '{type:"user",isMeta:true,timestamp:"2026-01-02T00:00:00Z",message:{content:$c}}' >> "$main"
+d="${main%.jsonl}/subagents"; mkdir -p "$d"
+jq -nc '{type:"assistant",timestamp:"2026-01-01T00:00:00Z",message:{content:[{type:"tool_use",id:"s1",name:"Bash",input:{command:"git commit -m x"}}]}}' > "$d/agent-1.jsonl"
+jq -nc '{type:"user",timestamp:"2026-01-01T00:00:01Z",message:{content:[{type:"tool_result",tool_use_id:"s1"}]}}' >> "$d/agent-1.jsonl"
+allow   "gate: a subagent commit from before implement does not count" $G "$(stop_event "$main")"
+
+# what is a commit
+n=0
+is_commit() { n=$((n+1)); case_ "yes$n" "$armed"; git_run "$c" "$1"; blocked "gate: commit: $1" "$(stop_event "$c")"; }
+not_commit() { n=$((n+1)); case_ "no$n" "$armed"; git_run "$c" "$1"; allow "gate: not a commit: $1" $G "$(stop_event "$c")"; }
+is_commit  'git -C "/a b" -c k=v commit -m x'
+is_commit  'cd x && git commit -m "a; b"'
+is_commit  $'git add .\ngit commit -m x'
+is_commit  $'git add . && \\\ngit commit -m x'
+is_commit  'GIT_EDITOR=true rtk git commit'
+is_commit  $'# it\'s work in progress\ngit commit -am wip\n# that\'s all'
+is_commit  $'ls # don\'t\ngit commit -m x\necho # can\'t'
+is_commit  'echo a#b; git commit -m x'
+is_commit  $'git log -1 <<<abc\ngit commit -m x\nabc'
+is_commit  'sudo -u x git commit -m x'
+is_commit  'nice git commit -m x'
+is_commit  'timeout 30 git commit -m x'
+not_commit 'sudo ls git-commit-notes'
+# shlex is quadratic on a huge word: 1 MB took 19 s, past the hook's timeout
+case_ huge "$armed"; { printf "echo '"; head -c 3000000 /dev/zero | tr '\0' a; printf "'; git commit -m x"; } > "$T/huge.cmd"
+jq -nc --rawfile c "$T/huge.cmd" '{type:"assistant",message:{content:[{type:"tool_use",id:"c1",name:"Bash",input:{command:$c}}]}}' >> "$c"
+jq -nc '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"c1"}]}}' >> "$c"
+out="$(stop_event "$c" | timeout 10 python3 "$H/$G" 2>&1)"
+case "$out" in *'"decision": "block"'*) check "gate: a commit in a huge command is judged within the timeout" 0 "" ;; *) check "gate: a commit in a huge command is judged within the timeout" 1 "$out" ;; esac
+# a minified lockfile on one line: many `git`, no commit. A killed hook prints nothing too, so check the exit code
+case_ lockfile "$armed"; { printf "echo '"; yes 'git+https://x ' | head -n 20000 | tr -d '\n'; printf "'"; } > "$T/lock.cmd"
+jq -nc --rawfile c "$T/lock.cmd" '{type:"assistant",message:{content:[{type:"tool_use",id:"c1",name:"Bash",input:{command:$c}}]}}' >> "$c"
+jq -nc '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"c1"}]}}' >> "$c"
+out="$(stop_event "$c" | timeout 10 python3 "$H/$G" 2>&1)"; rc=$?
+[ "$rc" -eq 0 ] && [ -z "$out" ] && check "gate: a huge command full of git is judged within the timeout" 0 "" || check "gate: a huge command full of git is judged within the timeout" 1 "rc=$rc $out"
+not_commit $'# git commit later\nls'
+is_commit  'if git commit -m x; then echo ok; fi'
+is_commit  'if false; then :; elif git commit -m x; then :; else git status; fi'
+is_commit  'while ! git commit -m x; do sleep 1; done'
+is_commit  'until git commit -m x; do :; done'
+is_commit  'if true; then :; else git commit -m x; fi'
+is_commit  'out=$(git commit -m x)'
+is_commit  $'git commit -m "it\'s \\"x'
+is_commit  $'cat > f <<\'EOF\'\nthe daemon\'s "rules\nEOF\ngit add -A && git commit -q -F - <<\'M\'\nfix: it\'s done\nM'
+not_commit $'cat > f <<EOF\ngit commit -m x\nEOF\nls'
+not_commit 'grep -rn "git commit" .'
+not_commit 'echo "run git commit later"'
+not_commit 'git log --grep commit && git commit-tree x'
+
+case_ brief; typed "$c" $'do the work\nREVIEW-GATE: code-review\n'; git_run "$c" 'git commit -m x'; brief="$c"
+blocked "gate: brief marker arms it"                     "$(stop_event "$c")"
+review "$c"
+allow   "gate: personal review satisfies a brief"        $G "$(stop_event "$c")"
+case_ list; say "$c" '{"type":"user","message":{"content":[{"type":"text","text":"REVIEW-GATE: code-review"}]}}'; git_run "$c" 'git commit -m x'
+blocked "gate: brief sent as a list of blocks"           "$(stop_event "$c")"
+mkdir -p "$T/lonely"; cp "$H/implement-review-gate.py" "$T/lonely/"
+out="$(echo '{}' | python3 -I "$T/lonely/implement-review-gate.py" 2>&1)"
+case "$out" in *systemMessage*'gate is off'*) check "gate: a broken import fails open with a warning" 0 "" ;; *) check "gate: a broken import fails open with a warning" 1 "$out" ;; esac
+no_deny "gate: fails open without transcript_path" $G '{"hook_event_name":"Stop"}'
+
+case_ builtin "$done_"; skill_call "$c" code-review
+blocked "gate: a bare code-review call alone does not count" "$(stop_event "$c")"
+case_ project "$done_"; skill_load "$c" /repo/.claude/skills/code-review
+blocked "gate: a code-review from another folder does not count" "$(stop_event "$c")"
+case_ fake "$done_"; skill_load "$c" "$HOME/.claude/skills/code-review" false
+blocked "gate: a typed base-dir line does not count"     "$(stop_event "$c")"
+lock $m someone/else
+blocked "gate: code-review from another source does not count" "$(stop_event "$ok")"
+lock someone/else $m
+allow   "gate: implement from another source does not arm it" $G "$(stop_event "$done_")"
+lock $m $m
+rm "$HOME/.claude/skills/code-review"; mkdir "$HOME/.claude/skills/code-review"
+blocked "gate: a folder replacing the installed link does not count" "$(stop_event "$ok")"
+rmdir "$HOME/.claude/skills/code-review"; ln -s "$HOME/.agents/skills/code-review" "$HOME/.claude/skills/code-review"
+mkdir -p "$T/state/skills"; mv "$HOME/.agents/.skill-lock.json" "$T/state/skills/"
+out="$(printf '%s' "$(stop_event "$done_")" | XDG_STATE_HOME="$T/state" run $G)"
+case "$out" in *'"decision": "block"'*) check "gate: lock found under XDG_STATE_HOME" 0 "" ;; *) check "gate: lock found under XDG_STATE_HOME" 1 "$out" ;; esac
+allow   "gate: no lock, personal implement does not arm" $G "$(stop_event "$done_")"
+printf '%s\n' '{"type":"user","message":{"content":"hello"}}' > "$T/none.jsonl"
 none="$T/none.jsonl"
-printf '%s\n' '{"type":"user","message":{"content":"hello"}}' > "$none"
-listform="$T/listform.jsonl"
-printf '%s\n' '{"type":"user","message":{"content":[{"type":"text","text":"<command-name>/mattpocock-skills:implement</command-name>"}]}}' > "$listform"
-deny  "gate: commit after /implement, no review" $G "$(bash_event 'git commit -m x' /tmp "$armed")"
-allow "gate: commit after the review ran"        $G "$(bash_event 'git commit -m x' /tmp "$reviewed")"
-allow "gate: a bare /implement does not arm it"  $G "$(bash_event 'git commit -m x' /tmp "$bare")"
-deny  "gate: brief marker arms it"               $G "$(bash_event 'git commit -m x' /tmp "$briefed")"
-allow "gate: commit without /implement"          $G "$(bash_event 'git commit -m x' /tmp "$none")"
-deny  "gate: /implement sent as a list of blocks"  $G "$(bash_event 'git commit -m x' /tmp "$listform")"
-allow "gate: non-commit command"                 $G "$(bash_event 'ls' /tmp "$armed")"
-no_deny "gate: fails open without transcript_path" $G '{"tool_name":"Bash","tool_input":{"command":"git commit -m x"}}'
+
+# --- the mattpocock-skills plugin as a fallback
+F=mattpocock-plugin-fallback.py
+lock $m $m
+P="$HOME/.claude/plugins/cache/mk/mattpocock-skills/1.3.1"
+for s in implement code-review wait-what; do mkdir -p "$P/skills/eng/$s"; echo x > "$P/skills/eng/$s/SKILL.md"; done
+echo x > "$HOME/.agents/skills/implement/SKILL.md"; echo x > "$HOME/.agents/skills/code-review/SKILL.md"
+plugin_installed() { jq -nc --arg p "$P" '{plugins:{"mattpocock-skills@mk":[{installPath:$p}]}}' > "$HOME/.claude/plugins/installed_plugins.json"; }
+plugin_installed
+mkdir -p "$P/.claude-plugin"; echo '{"skills":["./skills/eng/implement","./skills/eng/code-review","./skills/eng/wait-what/"]}' > "$P/.claude-plugin/plugin.json"
+skill_use() { jq -nc --arg s "$1" --arg d "${2:-$T}" '{hook_event_name:"PreToolUse",tool_name:"Skill",cwd:$d,tool_input:{skill:$s}}'; }
+typed_cmd() { jq -nc --arg s "$1" '{hook_event_name:"UserPromptExpansion",command_name:$s,command_source:"plugin"}'; }
+warns() { # name, event: tells the user and the model, and never decides the permission
+  local out; out="$(printf '%s' "$2" | run $F)"
+  if printf '%s' "$out" | jq -e '(.systemMessage|test("USING THE PLUGIN")) and (.hookSpecificOutput.additionalContext|test("MUST")) and (.hookSpecificOutput|has("permissionDecision")|not) and (has("decision")|not)' >/dev/null 2>&1; then check "$1" 0 ""; else check "$1" 1 "$out"; fi
+}
+
+deny     "fallback: plugin skill refused while the personal one exists" $F "$(skill_use mattpocock-skills:code-review)"
+contains "fallback: typed plugin command refused while the personal one exists" $F "$(typed_cmd mattpocock-skills:implement)" '"decision": "block"'
+warns    "fallback: plugin skill with no personal one warns"        "$(skill_use mattpocock-skills:wait-what)"
+warns    "fallback: typed plugin command with no personal one warns" "$(typed_cmd mattpocock-skills:wait-what)"
+allow    "fallback: bare personal skill is left alone"              $F "$(skill_use code-review)"
+allow    "fallback: bare name the plugin lacks is left alone"       $F "$(skill_use unslop)"
+mkdir -p "$P/skills/wip/draft"; echo x > "$P/skills/wip/draft/SKILL.md"
+allow    "fallback: a skill the manifest does not list is left alone" $F "$(skill_use draft)"
+contains "fallback: a listed one still goes to the plugin"        $F "$(skill_use wait-what)" 'mattpocock-skills:wait-what'
+allow    "fallback: another plugin is left alone"                   $F "$(skill_use ponytail:ponytail)"
+allow    "fallback: another typed command is left alone"            $F "$(typed_cmd ponytail:ponytail)"
+contains "fallback: bare name with no personal skill goes to the plugin" $F "$(skill_use wait-what)" 'mattpocock-skills:wait-what'
+mkdir -p "$T/.claude/skills/wait-what"; echo x > "$T/.claude/skills/wait-what/SKILL.md"
+allow    "fallback: a project skill of that name wins"              $F "$(skill_use wait-what)"
+rm -r "$T/.claude/skills/wait-what"
+mkdir -p "$T/repo/sub/deep"
+mkdir -p "$T/repo/.git" "$T/repo/.claude/skills/wait-what"; echo x > "$T/repo/.claude/skills/wait-what/SKILL.md"
+allow    "fallback: a project skill in a parent folder wins"       $F "$(skill_use wait-what "$T/repo/sub/deep")"
+rm -r "$T/repo/.claude/skills/wait-what"
+mkdir -p "$T/.claude/skills/wait-what"; echo x > "$T/.claude/skills/wait-what/SKILL.md"
+contains "fallback: a skill above the repository root is not loaded" $F "$(skill_use wait-what "$T/repo/sub")" 'mattpocock-skills:wait-what'
+rm -r "$T/.claude/skills/wait-what"
+mkdir -p "$T/repo/.claude/commands"; echo x > "$T/repo/.claude/commands/wait-what.md"
+allow    "fallback: a project command of that name wins"           $F "$(skill_use wait-what "$T/repo/sub")"
+rm "$T/repo/.claude/commands/wait-what.md"
+mkdir -p "$HOME/.claude/commands"; echo x > "$HOME/.claude/commands/wait-what.md"
+allow    "fallback: a personal command of that name wins"          $F "$(skill_use wait-what "$T/repo/sub")"
+rm "$HOME/.claude/commands/wait-what.md"
+contains "fallback: the redirect covers user-only skills"          $F "$(skill_use wait-what)" 'type /mattpocock-skills:wait-what'
+mkdir -p "$HOME/.claude/skills/wait-what"; echo x > "$HOME/.claude/skills/wait-what/SKILL.md"
+contains "fallback: a copy not from mattpocock/skills is named as such" $F "$(skill_use mattpocock-skills:wait-what)" 'your local `wait-what` did not come from mattpocock/skills'
+rm -r "$HOME/.claude/skills/wait-what"
+out="$(printf '%s' "$(skill_use mattpocock-skills:wait-what)" | run $F)"
+case "$out" in *'your local'*) check "fallback: no local copy, no mention of one" 1 "$out" ;; *) check "fallback: no local copy, no mention of one" 0 "" ;; esac
+scoped() { jq -nc --arg p "$P" --arg s "$1" --arg d "$2" '{plugins:{"mattpocock-skills@mk":[{installPath:$p,scope:$s,projectPath:$d}]}}' > "$HOME/.claude/plugins/installed_plugins.json"; }
+scoped project "$T/repo"
+contains "fallback: a project install counts inside its project"   $F "$(skill_use wait-what "$T/repo/sub")" 'mattpocock-skills:wait-what'
+allow    "fallback: a project install does not count elsewhere"    $F "$(skill_use wait-what "$T/repo-other")"
+scoped local "$T/repo"
+allow    "fallback: nor does a local one"                          $F "$(skill_use wait-what "$T")"
+scoped user ""
+contains "fallback: a user install counts everywhere"              $F "$(skill_use wait-what)" 'mattpocock-skills:wait-what'
+plugin_installed
+echo '{"enabledPlugins":{"mattpocock-skills@mk":false}}' > "$HOME/.claude/settings.json"
+allow    "fallback: a disabled plugin gets no redirect"             $F "$(skill_use wait-what)"
+rm "$HOME/.claude/settings.json"
+contains "fallback: a crash still tells the user"                   $F 'not json' 'could not check'
+
+# the gate with the plugin
+plug() { skill_load "$1" "$P/skills/eng/$2"; }
+case_ pimpl; plug "$c" implement; git_run "$c" 'git commit -m x'; pimpl="$c"
+blocked "gate: plugin implement arms it"                           "$(stop_event "$c")"
+contains "gate: points to the personal review when it exists"      $G "$(stop_event "$c")" 'the personal one from mattpocock/skills'
+case_ prev "$pimpl"; plug "$c" code-review; prev="$c"
+blocked "gate: plugin review does not count while the personal one exists" "$(stop_event "$c")"
+lock $m someone/else
+allow    "gate: plugin review counts without the personal one"     $G "$(stop_event "$prev")"
+contains "gate: points to the plugin review, announced"            $G "$(stop_event "$pimpl")" 'mattpocock-skills:code-review` (plugin fallback'
+case_ pbrief; typed "$c" 'REVIEW-GATE: code-review'; git_run "$c" 'git commit -m x'; plug "$c" code-review; pbrief="$c"
+allow    "gate: plugin review satisfies a brief"                   $G "$(stop_event "$pbrief")"
+rm "$HOME/.claude/plugins/installed_plugins.json"
+blocked "gate: a plugin folder that is not installed does not count" "$(stop_event "$pbrief")"
+allow   "gate: nor does it arm"                                    $G "$(stop_event "$prev")"
+plugin_installed; lock $m $m
+scoped project "$T/repo"
+in_dir() { stop_event "$1" | jq -c --arg d "$2" '. + {cwd:$d}'; }
+blocked "gate: a project install of the plugin counts in its project" "$(in_dir "$pimpl" "$T/repo/sub")"
+allow   "gate: and not outside it"                                 $G "$(in_dir "$pimpl" "$T")"
+plugin_installed
+case_ oldmark; typed "$c" $'x\nREVIEW-GATE: mattpocock-skills:code-review\n'; git_run "$c" 'git commit -m x'
+blocked "gate: the old brief marker still arms it"                 "$(stop_event "$c")"
 
 # --- advisor-leak-audit
 G=advisor-leak-audit.py
