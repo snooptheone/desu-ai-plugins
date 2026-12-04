@@ -112,3 +112,17 @@ whenever Claude Code is upgraded or `hooks/` changes: `bash plugins/shunt-agy/ev
 Exit 2 means inconclusive (the model never called Read after 3 tries), not a bug; exit 1 keeps
 the raw streams in a temp dir whose path it prints. Exit 3 means the stream-json shape changed
 (no tool_result or hook_response to inspect): update `first_tool_result`/`hook_decisions`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default triage role labels, plus the `bug` and `enhancement` categories. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context. See `docs/agents/domain.md`.
