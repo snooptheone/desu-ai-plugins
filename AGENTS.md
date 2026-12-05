@@ -18,7 +18,7 @@ A marketplace repo for Claude Code plugins. Currently ships three plugins:
   method + path pairs in `CHANGE_ROUTES` (taken from the API spec); a new write operation goes there,
   never around `unifi_apply_change`. Tests: `node --test plugins/unifi/tests/*.test.js`; CI runs them on Linux (Node 18 and 22) and must pass
   before a PR is merged. macOS and Windows are not tested yet.
-- `plugins/desustack/` — skills, Python hooks and one agent. The skills are adapted from t3dotgg/tstack and pstack (both MIT, see `NOTICE`); keep the license files and the `NOTICE` entry when adding or changing adapted skills. The hooks (`hooks/*.py`) are original, read JSON on stdin and follow the PreToolUse output format described under the gotchas below.
+- `plugins/desustack/` — skills, Python hooks and one agent. The skills are adapted from t3dotgg/tstack and pstack (both MIT, see `NOTICE`); keep the license files and the `NOTICE` entry when adding or changing adapted skills. `skills/grill-ui` adapts the page and server of jasonku09/grill-with-ui (MIT): its method stays in mattpocock's `grilling` and `domain-modeling`, a page send never authorizes anything outside the grill, and `tests/grill-ui/page-markdown.test.mjs` tests the markdown renderer straight from `page.html`. The hooks (`hooks/*.py`) are original, read JSON on stdin and follow the PreToolUse output format described under the gotchas below.
 - `.claude-plugin/marketplace.json` — exposes this repo as a Claude Code
   marketplace (`claude plugin marketplace add snooptheone/desu-ai-plugins`).
 - `NOTICE` — third-party attribution. Read this before touching anything
@@ -84,8 +84,9 @@ input requiring stream-json output). Run it before touching anything under `hook
 
 CI (`.github/workflows/ci.yml`) runs `evals/run.sh` on every PR; it needs no `agy` auth.
 
-The `desustack` hooks have their own evals: `bash plugins/desustack/tests/run.sh` (needs `python3` and `jq`; CI runs it too).
-Run it before touching anything under `plugins/desustack/hooks/`.
+The `desustack` hooks have their own evals: `bash plugins/desustack/tests/run.sh` (needs `python3`, `jq` and Node 20+; CI runs it too).
+It also runs the `grill-ui` server and markdown tests. Run it before touching anything under `plugins/desustack/hooks/` or
+`plugins/desustack/skills/grill-ui/`.
 
 ### unifi end-to-end harness (`plugins/unifi/tests/e2e/`)
 
@@ -112,3 +113,17 @@ whenever Claude Code is upgraded or `hooks/` changes: `bash plugins/shunt-agy/ev
 Exit 2 means inconclusive (the model never called Read after 3 tries), not a bug; exit 1 keeps
 the raw streams in a temp dir whose path it prints. Exit 3 means the stream-json shape changed
 (no tool_result or hook_response to inspect): update `first_tool_result`/`hook_decisions`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default triage role labels, plus the `bug` and `enhancement` categories. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context. See `docs/agents/domain.md`.
