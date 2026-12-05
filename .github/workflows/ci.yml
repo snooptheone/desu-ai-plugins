@@ -20,6 +20,10 @@ jobs:
       - name: shunt-agy hook + transport evals
         run: bash plugins/shunt-agy/evals/run.sh
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: desustack hook evals
         run: bash plugins/desustack/tests/run.sh
 

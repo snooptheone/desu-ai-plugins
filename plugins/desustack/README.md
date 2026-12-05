@@ -30,6 +30,14 @@ None of them pushes, posts or merges on its own. Each outward step needs your re
 
 `principles` is original to this repo: a router that tells Claude which principle skill to read for the situation at hand.
 
+**Interview** (page and server from [jasonku09/grill-with-ui](https://github.com/jasonku09/grill-with-ui))
+
+| Skill | Use it to |
+|---|---|
+| `grill-ui` | Run mattpocock's grilling on a local browser page. Each question is a card with its own thread. Answer in any order, then press Send. |
+
+`grill-ui` takes its method from the `grilling` and `domain-modeling` skills of [mattpocock/skills](https://github.com/mattpocock/skills), installed with `npx skills` or as the `mattpocock-skills` plugin. "Finish and draft spec" has the agent read the personal `to-spec` skill, draft the spec in the chat, and publish only after you approve it there. Sessions are stored in `~/.grill-ui` (`GRILL_HOME` overrides it). Using the page from a second machine is untested.
+
 ## Hooks
 
 All hooks are Python 3 scripts with no dependencies. Enabling the plugin enables all of them.
@@ -46,7 +54,7 @@ All hooks are Python 3 scripts with no dependencies. Enabling the plugin enables
 
 `<config dir>` is `CLAUDE_CONFIG_DIR` when set, otherwise `~/.claude`.
 
-Run the hook evals with `bash plugins/desustack/tests/run.sh` (needs `python3` and `jq`).
+Run the hook evals and the `grill-ui` tests with `bash plugins/desustack/tests/run.sh` (needs `python3`, `jq` and Node 20+).
 
 ## Agent
 
@@ -57,6 +65,7 @@ Plugin agents are namespaced, so this one is called `desustack:Explore` and does
 ## Requirements
 
 - `python3` on the PATH. The hooks are Python 3 scripts run directly through their shebang.
+- Node 20 or newer and the mattpocock skills, for `grill-ui` only.
 - Linux and macOS. Windows is untested: a `.py` file is not run through a shebang there.
 
 ## Install
@@ -70,4 +79,4 @@ If you already run any of these hooks from your own `settings.json`, remove thos
 
 ## Credit
 
-The pull-request skills are adapted from [t3dotgg/tstack](https://github.com/t3dotgg/tstack) (MIT, Theo Browne). The engineering skills are adapted from pstack by Lauren Tan, in [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) (MIT). See [`NOTICE`](../../NOTICE), [`LICENSE-tstack`](LICENSE-tstack) and [`LICENSE-pstack`](LICENSE-pstack).
+The pull-request skills are adapted from [t3dotgg/tstack](https://github.com/t3dotgg/tstack) (MIT, Theo Browne). The `grill-ui` page and server are adapted from [jasonku09/grill-with-ui](https://github.com/jasonku09/grill-with-ui) (MIT, Jason Ku). The engineering skills are adapted from pstack by Lauren Tan, in [cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack) (MIT). See [`NOTICE`](../../NOTICE), [`LICENSE-tstack`](LICENSE-tstack), [`LICENSE-grill-with-ui`](LICENSE-grill-with-ui) and [`LICENSE-pstack`](LICENSE-pstack).

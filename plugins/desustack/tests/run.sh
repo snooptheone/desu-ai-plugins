@@ -6,6 +6,8 @@ set -u
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hooks" && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
+# Put the real node first on PATH, found before HOME changes: a version-manager shim fails under a fake HOME.
+NODE="$(node -p process.execPath 2>/dev/null)" && PATH="$(dirname "$NODE"):$PATH"
 export HOME="$T/home"
 unset XDG_STATE_HOME CLAUDE_CONFIG_DIR
 mkdir -p "$HOME/.claude"
@@ -420,6 +422,9 @@ for p in $(grep -E '^(\||Always on)' "$SK/principles/SKILL.md" | grep -oE '`prin
   awk 'NR > 1 && /^---$/ { exit } /^disable-model-invocation:[[:space:]]*true/ { f = 1 } END { exit !f }' "$SK/$p/SKILL.md" && bad="$bad $p(user-only)"
 done
 [ -z "$bad" ] && check "skills: the router points only at skills the model can load" 0 "" || check "skills: the router points only at skills the model can load" 1 "$bad"
+
+# --- grill-ui: server and markdown tests (needs node 20+)
+if out="$(node --test "$H"/../tests/grill-ui/*.test.mjs 2>&1)"; then check "grill-ui: node tests" 0 ""; else printf '%s\n' "$out" | tail -n 80; check "grill-ui: node tests" 1 "see output above"; fi
 
 printf '%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

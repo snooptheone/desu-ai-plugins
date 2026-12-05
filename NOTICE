@@ -57,6 +57,15 @@ names of skills that only a user can run became relative links, and `pr-flow:` b
 in the skills adapted from tstack. The `principles` skill, the hooks and the `Explore` agent
 in `plugins/desustack` are original to this repository.
 
+`server.mjs`, `page.html` and `visual-brief.md` in `plugins/desustack/skills/grill-ui`, and the
+tests in `plugins/desustack/tests/grill-ui`, are adapted from Jason Ku's "grill-with-ui",
+https://github.com/jasonku09/grill-with-ui, commit fc0de407ff3ca5c981304afba0ecf059ed5ce6cd,
+MIT License, Copyright (c) 2026 Jason Ku (full text: plugins/desustack/LICENSE-grill-with-ui).
+Changes: the design document was removed from the flow, the page offers "Finish grill" and
+"Finish and draft spec", the footer wraps on narrow windows, state lives in `~/.grill-ui`,
+`finished.spec` was added, the `doc` path was removed, a second `wait` on a session is refused, `patch` takes a per-session lock,
+the markdown tests read the renderer from `page.html`, and the tests were repointed to the new paths. `SKILL.md` was written for this repository.
+
 This project is not affiliated with, endorsed by, or sponsored by Spotify
 AB or Google LLC. "Spotify" and "Antigravity" are trademarks of their
 respective owners.

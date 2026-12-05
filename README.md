@@ -33,9 +33,9 @@ changes are available behind an option that is off by default and need your expl
 ### [desustack](plugins/desustack)
 
 Engineering skills, guardrail hooks and a read-only `Explore` agent. The skills cover PR work (`modernize`,
-`takeover`, `leaving-pr-comments`), the principle skills, `unslop`, `blast-radius` and more; the hooks stop
+`takeover`, `leaving-pr-comments`), the principle skills, `unslop`, `blast-radius`, `grill-ui` (grilling on a local browser page) and more; the hooks stop
 self-inflicted session failures such as `cd` drift, `pkill -f` self-kills and `find /`. Adapted from
-[t3dotgg/tstack](https://github.com/t3dotgg/tstack) and [pstack](https://github.com/cursor/plugins/tree/main/pstack) (both MIT).
+[t3dotgg/tstack](https://github.com/t3dotgg/tstack) and [pstack](https://github.com/cursor/plugins/tree/main/pstack), and from [grill-with-ui](https://github.com/jasonku09/grill-with-ui) (all MIT).
 See [`plugins/desustack/README.md`](plugins/desustack/README.md).
 
 ## Installation
