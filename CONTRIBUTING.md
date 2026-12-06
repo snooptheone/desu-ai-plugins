@@ -42,8 +42,8 @@ the scope of what was reused actually changes.
   must say what it requires.
 - No speculative configuration knobs. If you're adding an env var, it should solve a
   problem that exists today, not one that might exist for a model nobody's using yet
-  (see the `AGENTS.md` "Known gotchas" section for the reasoning behind the knobs that
-  already exist).
+  (see [`docs/agents/shunt-agy.md`](docs/agents/shunt-agy.md) for the reasoning behind
+  the knobs that already exist).
 - Tests that start a process fail within a bounded time (a ready-line timeout that stops
   the child), so a crashed child fails the test instead of hanging the run.
 - Every assertion can fail: no condition that holds for any value (`a || b || c` covering

@@ -75,8 +75,8 @@ Spotify AB or Google LLC**.
 Substantial parts of this repository — the `shunt-agy` adaptation itself, the `unifi` plugin, its tests
 (`evals/`), CI setup, and documentation — were written with AI assistance (Claude Code).
 Design decisions, testing, and review were done by a human; see the commit history and
-[`AGENTS.md`](AGENTS.md) for what was verified along the way (real end-to-end runs against
-the `agy` CLI, not just generated code taken on faith).
+[`docs/agents/shunt-agy.md`](docs/agents/shunt-agy.md) for what was verified along the way
+(real end-to-end runs against the `agy` CLI, not just generated code taken on faith).
 
 ## License
 
