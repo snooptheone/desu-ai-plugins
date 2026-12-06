@@ -392,9 +392,7 @@ function cmdServe(o) {
     }
     json(res, 404, { error: "not found" });
   });
-  // Port choice: an explicit --port is exact (busy = error). Otherwise try, in order: the port
-  // saved in server.json (an open tab just resumes polling), then base up to base+span-1 (4747-4846),
-  // then an OS-assigned port. Only EADDRINUSE moves to the next candidate.
+  // Port choice: see the header. --port is exact; otherwise saved port, base range, then OS port.
   const explicit = o.port !== undefined && o.port !== true;
   const base = Number(process.env.GRILL_TEST_PORT_BASE) || 4747; // GRILL_TEST_PORT_BASE/SPAN: test-only, they move the range to free ports
   const span = Number(process.env.GRILL_TEST_PORT_SPAN) || 100;

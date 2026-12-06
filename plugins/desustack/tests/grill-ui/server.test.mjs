@@ -24,8 +24,8 @@ function lineReader(stream) {
   const nth = (n) => new Promise((res) => { const check = () => (lines.length >= n ? res(lines[n - 1]) : waiters.push(check)); check(); });
   return { lines, nth };
 }
-async function startServe(session, extra = []) {
-  const child = spawn(process.execPath, [SERVER, "serve", "--session", session, ...extra], { env, stdio: ["ignore", "pipe", "inherit"] });
+async function startServe(session, extra = [], envExtra = {}) {
+  const child = spawn(process.execPath, [SERVER, "serve", "--session", session, ...extra], { env: { ...env, ...envExtra }, stdio: ["ignore", "pipe", "inherit"] });
   const out = lineReader(child.stdout);
   const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
   // A server that dies before its ready line fails the test in 10 s instead of hanging it.
@@ -483,7 +483,7 @@ test("serve: reuses the last port from server.json, falls back to another port w
 
 // A free window of ports for the base range, so these tests do not depend on 4747-4846 being free here.
 async function freeBase(span) {
-  for (let base = 20000 + Math.floor(Math.random() * 20000); ; base += span + 1) {
+  for (let base = 10000 + Math.floor(Math.random() * 20000); ; base += span + 1) {
     const socks = [];
     try {
       for (let i = 0; i < span; i++) { const b = createServer(); await new Promise((r, j) => { b.once("error", j); b.listen(base + i, "127.0.0.1", r); }); socks.push(b); }
@@ -497,9 +497,7 @@ const portOf = (s) => Number(new URL(s.ready.url).port);
 
 test("serve: without --port the first free port of the base range wins, climbing by 1; the remembered port goes first", async (t) => {
   const base = await freeBase(3);
-  const rangeEnv = { GRILL_TEST_PORT_BASE: String(base), GRILL_TEST_PORT_SPAN: "3" };
-  const withRange = (session) => spawn(process.execPath, [SERVER, "serve", "--session", session], { env: { ...env, ...rangeEnv }, stdio: ["ignore", "pipe", "inherit"] });
-  const start = async (session) => { const child = withRange(session); const out = lineReader(child.stdout); const ready = JSON.parse(await out.nth(1)); const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); }); t.after(stop); return { ready, stop }; };
+  const start = async (session) => { const s = await startServe(session, [], { GRILL_TEST_PORT_BASE: String(base), GRILL_TEST_PORT_SPAN: "3" }); t.after(s.stop); return s; };
   const cwd = tmp("grill-base-");
   const a = await start(newSession(cwd, "A").session);
   assert.equal(portOf(a), base, "a fresh session takes the base port");
