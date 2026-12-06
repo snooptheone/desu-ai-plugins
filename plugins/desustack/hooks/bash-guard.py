@@ -45,6 +45,8 @@ def segments(command):
 
 
 def reason(tokens, cwd=""):
+    if tokens[0] == "rtk" and len(tokens) > 1:  # RTK wraps the real command
+        tokens = tokens[1:]
     name = tokens[0]
     rest = tokens[1:]
     if name == "cd" and cwd:
@@ -77,9 +79,9 @@ def reason(tokens, cwd=""):
             paths.append(t)
         if "/" in paths and "-maxdepth" not in rest:  # with -maxdepth it ends at once
             return "`find /` walks the whole disk and times out. Start from the repository or a specific directory."
-    # shortcut: only a direct `gh issue|pr view`; `gh -R repo issue view` and `rtk gh ...` pass. Widen if seen.
+    # shortcut: only a direct `gh issue|pr view`; `gh -R repo issue view` passes. Widen if seen.
     if name == "gh" and rest[:1] in (["issue"], ["pr"]) and rest[1:2] == ["view"]:
-        if not {"--json", "--web", "-w"} & set(rest):
+        if not any(t in ("--web", "-w") or t == "--json" or t.startswith("--json=") for t in rest):
             return (
                 f"`gh {rest[0]} view` without `--json` can print nothing off a TTY (`--comments` shows only comments). "
                 f"Use `gh {rest[0]} view <n> --json number,title,body,labels,comments`."
