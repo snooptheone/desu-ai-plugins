@@ -401,9 +401,9 @@ function cmdServe(o) {
   const remembered = rememberedPort(serverFile);
   const candidates = explicit ? [Number(o.port)] : [...new Set([...(remembered ? [remembered] : []), ...Array.from({ length: span }, (_, i) => base + i), 0])];
   let next = 0;
-  const listenNext = () => srv.listen(candidates[next++], host);
+  const listenNextCandidate = () => srv.listen(candidates[next++], host);
   srv.on("error", (e) => {
-    if (!srv.listening && !explicit && e.code === "EADDRINUSE" && next < candidates.length) { listenNext(); return; }
+    if (!srv.listening && !explicit && e.code === "EADDRINUSE" && next < candidates.length) { listenNextCandidate(); return; }
     die(`server error: ${e.message}`, 1);
   });
   srv.on("listening", () => {
@@ -430,7 +430,7 @@ function cmdServe(o) {
     print({ type: "ready", url, session, ...(lanUrl ? { lanUrl } : {}) });
     if (o.open || openCommand) openPage(url, openCommand);
   });
-  listenNext();
+  listenNextCandidate();
   // server.json stays on exit on purpose: it remembers the port for the next serve, and
   // `url` checks the pid before trusting it.
   const bye = () => process.exit(0);
@@ -513,7 +513,7 @@ function cmdWait(o) {
 }
 
 function rememberedPort(serverFile) {
-  try { const p = Number(JSON.parse(fs.readFileSync(serverFile, "utf8")).port); return Number.isInteger(p) && p > 0 ? p : 0; } catch { return 0; }
+  try { const p = Number(JSON.parse(fs.readFileSync(serverFile, "utf8")).port); return Number.isInteger(p) && p > 0 && p < 65536 ? p : 0; } catch { return 0; }
 }
 
 // ---- url ----

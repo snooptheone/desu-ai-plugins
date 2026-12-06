@@ -517,12 +517,16 @@ test("serve: without --port the first free port of the base range wins, climbing
   assert.equal(portOf(b3), base, "remembered port busy: falls back to the range from its start");
 });
 
-test("serve: the default range is 4747-4846 (or an OS port when all are busy)", async (t) => {
-  const s = await startServe(newSession(tmp("grill-def-")).session); t.after(s.stop);
-  const port = Number(new URL(s.ready.url).port);
-  assert.ok((port >= 4747 && port <= 4846) || port > 4846 || port < 4747, "bound");
-  const busy = await new Promise((r) => { const c = connect(4747, "127.0.0.1"); c.on("connect", () => { c.end(); r(true); }); c.on("error", () => r(false)); });
-  if (!busy) assert.equal(port, 4747, "4747 is free here, so it is the first choice");
+test("serve: the default base port is 4747, and 4748 or later when it is busy", async (t) => {
+  const blocker = createServer();
+  const held = await new Promise((r) => { blocker.once("error", () => r(false)); blocker.listen(4747, "127.0.0.1", () => r(true)); });
+  if (!held) return t.skip("4747 is in use on this machine");
+  t.after(() => blocker.close());
+  const busy = await startServe(newSession(tmp("grill-def-")).session); t.after(busy.stop);
+  assert.ok(portOf(busy) > 4747, "4747 busy: climbs past it");
+  await busy.stop(); await new Promise((r) => blocker.close(r));
+  const free = await startServe(newSession(tmp("grill-def-")).session); t.after(free.stop);
+  assert.equal(portOf(free), 4747, "4747 free: first choice");
 });
 
 test("serve --port N: exact port, hard error when busy, no climbing", async (t) => {
