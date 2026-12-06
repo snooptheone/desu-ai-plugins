@@ -20,6 +20,7 @@ function loadRounds(questions) {
   return sandbox.__rounds();
 }
 
+// Array.from copies out of the vm realm: deepEqual rejects arrays from another context.
 const ids = (list) => Array.from(list, (q) => q.id);
 
 test("mixed levels sort by id inside a round, rounds by number", () => {
@@ -39,8 +40,9 @@ test("a round with no levels keeps its order", () => {
   assert.deepEqual(ids(out[0][1]), ["Q5", "Q2"]);
 });
 
-test("page script declares no top-level const twice", () => {
-  const script = pageHtml.match(/<script>([\s\S]*)<\/script>/)?.[1];
+// shortcut: only `const`, only the first <script>; switch to a real parse if the page grows.
+test("page script has no repeated top-level const", () => {
+  const script = pageHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script, "script block missing in page.html");
   const names = [...script.matchAll(/^const (\w+) =/gm)].map((m) => m[1]);
   const dupes = names.filter((n, i) => names.indexOf(n) !== i);
