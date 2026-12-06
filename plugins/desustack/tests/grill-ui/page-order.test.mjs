@@ -1,13 +1,8 @@
 // Question order inside a round lives in page.html (issue #12). Pull rounds() out and run it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const pageHtml = fs.readFileSync(path.join(here, "..", "..", "skills", "grill-ui", "page.html"), "utf8");
+import { pageHtml } from "./load-page.mjs";
 
 // shortcut: slices page.html between two text markers; move them and this fails, then switch to real parsing.
 function loadRounds(questions) {
@@ -41,11 +36,9 @@ test("a round with no levels keeps its order", () => {
   assert.deepEqual(ids(out[0][1]), ["Q5", "Q2"]);
 });
 
-// shortcut: only `const`, only the first <script>; switch to a real parse if the page grows.
-test("page script has no repeated top-level const", () => {
+test("page script compiles", () => {
   const script = pageHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   assert.ok(script, "script block missing in page.html");
-  const names = [...script.matchAll(/^const (\w+) =/gm)].map((m) => m[1]);
-  const dupes = names.filter((n, i) => names.indexOf(n) !== i);
-  assert.deepEqual(dupes, []);
+  // A repeated const/let/function name is a SyntaxError here, as in the browser.
+  assert.doesNotThrow(() => new vm.Script(script));
 });
