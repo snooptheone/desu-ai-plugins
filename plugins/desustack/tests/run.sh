@@ -276,6 +276,10 @@ edit src/c.sh 's/inside heredoc/inside the heredoc/'; fix heredoc
 blocked "gate: a comment-looking line inside a heredoc is code" "$(stop_event "$c" false "$R")"
 printf '/* c */ x = 1;\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm blk; edit src/b.mjs 's|x = 1;|x = 2;|'; fix mjsblock
 blocked "gate: code sharing a line with a block comment is code" "$(stop_event "$c" false "$R")"
+printf '/* a\n   b */\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm ml; edit src/b.mjs 's|   b \*/|   better b */|'; fix mjsmultiline
+allow   "gate: a multi-line block comment edit passes"    $G "$(stop_event "$c" false "$R")"
+printf 'echo "\n# in a string\n"\n' >> "$R/src/c.sh"; rgit add -A; rgit commit -qm q; edit src/c.sh 's|# in a string|# in a changed string|'; fix shquote
+allow   "gate: known limit, a # line in a quoted shell string is dropped" $G "$(stop_event "$c" false "$R")"
 echo 2 > "$R/src/d.txt"; fix unknown
 blocked "gate: an unknown file type counts as code"       "$(stop_event "$c" false "$R")"
 echo 3 > "$R/tests/t.py"; echo 3 > "$R/src/d.txt"; fix tests_and_unknown

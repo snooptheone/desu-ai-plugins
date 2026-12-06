@@ -170,8 +170,9 @@ def py_ast(text):
 def code_lines(text, ext):
     """Lines of a .mjs or .sh file without whole-line comments and blanks.
 
-    shortcut: a trailing comment, code sharing a line with a `/* */`, a quoted multi-line string in
-    shell and an escaped backtick count as code; parse them if agents start editing those.
+    shortcut: a trailing comment, code sharing a line with a `/* */` and an escaped backtick count as
+    code. A `#` line inside a multi-line quoted shell string is dropped as a comment, so a change to it
+    is not reviewed; parse quotes if agents start editing embedded scripts.
     """
     out, block, inside = [], False, None  # inside: open template literal (mjs) or heredoc delimiter (sh)
     for line in text.splitlines():
@@ -188,14 +189,15 @@ def code_lines(text, ext):
         if ext == ".sh" and stripped.startswith("#") and not stripped.startswith("#!"):
             continue
         if ext == ".mjs":
+            closes = "*/" in stripped
             if block:
-                block = "*/" not in stripped
+                block = not closes
                 if block or stripped.endswith("*/"):
                     continue
             elif stripped.startswith("//"):
                 continue
-            elif stripped.startswith("/*") and ("*/" not in stripped or stripped.endswith("*/")):
-                block = "*/" not in stripped
+            elif stripped.startswith("/*") and (not closes or stripped.endswith("*/")):
+                block = not closes
                 continue
             if line.count("`") % 2:
                 inside = True
