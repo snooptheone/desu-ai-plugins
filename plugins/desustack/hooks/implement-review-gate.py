@@ -295,7 +295,7 @@ try:
                 if pending_head:  # an earlier commit had no hash and is not HEAD any more: code
                     committed, covered, pending_head = True, covered and reviewed, False
                 sha = sha_of(b)
-                if covered and not sha:  # `rtk` and similar tools drop the hash: judge the newest commit by HEAD at the end
+                if covered and not sha and not subagent:  # `rtk` drops the hash: judge the newest session commit by HEAD at the end; HEAD says nothing of a subagent worktree
                     pending_head = True
                 elif not (covered and exempt_commit(d.get("cwd") or ".", sha)):
                     committed = True

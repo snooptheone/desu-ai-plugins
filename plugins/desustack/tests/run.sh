@@ -303,6 +303,9 @@ blocked "gate: a mode change is code"                     "$(stop_event "$c" fal
 { printf '#!/usr/bin/env python3\n'; cat "$R/src/a.py"; } > "$T/x"; cp "$T/x" "$R/src/a.py"; rgit add -A; rgit commit -qm shebang
 edit src/a.py '1s/python3/python2/'; fix shebang
 blocked "gate: a shebang change in .py is code"           "$(stop_event "$c" false "$R")"
+echo 7 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t7
+case_ hashless-sub "$judged"; d="${c%.jsonl}/subagents"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m fix' false "ok 1 file changed"
+blocked "gate: a hashless subagent commit is code, HEAD says nothing of its worktree" "$(stop_event "$c" false "$R")"
 echo 5 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t
 case_ unreviewed "$armed"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
 blocked "gate: a tests-only commit with no review blocks" "$(stop_event "$c" false "$R")"
