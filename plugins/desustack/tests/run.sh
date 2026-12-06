@@ -76,7 +76,7 @@ G=bash-guard.py
 deny  "bash-guard: cd down"                   $G "$(bash_event 'cd /usr && ls')"
 allow "bash-guard: cd to an ancestor"         $G "$(bash_event 'cd /tmp' /tmp/a/b)"
 allow "bash-guard: cd in a subshell"          $G "$(bash_event '( cd /usr && ls )')"
-deny  "bash-guard: rtk cd down"                  $G "$(bash_event 'rtk cd /usr && ls')"
+deny  "bash-guard: rtk cd down"               $G "$(bash_event 'rtk cd /usr && ls')"
 deny  "bash-guard: find /"                    $G "$(bash_event 'find / -name x')"
 allow "bash-guard: find / with maxdepth"      $G "$(bash_event 'find / -maxdepth 1')"
 deny  "bash-guard: pkill -f without bracket"  $G "$(bash_event 'pkill -f node')"
