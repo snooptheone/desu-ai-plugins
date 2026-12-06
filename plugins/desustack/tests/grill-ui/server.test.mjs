@@ -30,9 +30,8 @@ async function startServe(session, extra = []) {
   const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
   // A server that dies before its ready line fails the test in 10 s instead of hanging it.
   let timer;
-  const line = await Promise.race([out.nth(1), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("serve printed no ready line in 10 s")), 10_000); })]).catch(async (e) => { await stop(); throw e; });
+  const ready = await Promise.race([out.nth(1).then(JSON.parse), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("serve printed no ready line in 10 s")), 10_000); })]).catch(async (e) => { await stop(); throw e; });
   clearTimeout(timer);
-  const ready = JSON.parse(line);
   return { child, ready, out, stop };
 }
 const newSession = (cwd, topic = "Fonts") => JSON.parse(run(["new", "--topic", topic], { cwd }));
