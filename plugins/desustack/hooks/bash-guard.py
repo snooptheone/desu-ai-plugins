@@ -79,7 +79,7 @@ def reason(tokens, cwd=""):
             paths.append(t)
         if "/" in paths and "-maxdepth" not in rest:  # with -maxdepth it ends at once
             return "`find /` walks the whole disk and times out. Start from the repository or a specific directory."
-    # shortcut: only a direct `gh issue|pr view` and one leading `rtk` without flags; `gh -R repo issue view` and `rtk -v gh` pass. Widen if seen.
+    # shortcut: only a direct `gh issue|pr view` and one leading `rtk` without flags, and a separate `-c`; `gh -R repo issue view`, `rtk -v gh` and combined short flags like `-cx` pass. Widen if seen.
     if name == "gh" and rest[:1] in (["issue"], ["pr"]) and rest[1:2] == ["view"]:
         has_json = any(t in ("--web", "-w", "--json") or t.startswith("--json=") for t in rest)
         if ("--comments" in rest or "-c" in rest) and not has_json:
