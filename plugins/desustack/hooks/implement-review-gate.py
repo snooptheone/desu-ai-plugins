@@ -209,7 +209,8 @@ def code_lines(text, ext):
 
 def same_behavior(old, new, ext):
     if ext == ".py":
-        return py_ast(old) == py_ast(new)
+        shebang = lambda text: text.split("\n", 1)[0] if text.startswith("#!") else ""  # the interpreter is behavior
+        return shebang(old) == shebang(new) and py_ast(old) == py_ast(new)
     return code_lines(old, ext) == code_lines(new, ext)
 
 
@@ -218,14 +219,15 @@ def exempt_commit(cwd, sha):
     if not sha:
         return False
     try:
-        fields = git(cwd, "diff-tree", "--root", "--no-commit-id", "-r", "--no-renames", "--name-status", "-z", sha).split("\0")[:-1]
+        fields = git(cwd, "diff-tree", "--root", "--no-commit-id", "-r", "--no-renames", "--raw", "-z", sha).split("\0")[:-1]
         if not fields:  # a merge or an empty commit
             return False
-        for status, path in zip(fields[::2], fields[1::2]):
+        for meta, path in zip(fields[::2], fields[1::2]):  # meta: ":100644 100644 <sha> <sha> M"
+            old_mode, new_mode, *_, status = meta[1:].split()
             if path.endswith(".md") or {"tests", "docs"} & set(path.split("/")[:-1]):
                 continue
             ext = os.path.splitext(path)[1]
-            if status != "M" or ext not in (".py", ".mjs", ".sh"):
+            if status != "M" or old_mode != new_mode or ext not in (".py", ".mjs", ".sh"):
                 return False
             try:
                 if not same_behavior(git(cwd, "show", f"{sha}^:{path}"), git(cwd, "show", f"{sha}:{path}"), ext):
@@ -268,13 +270,13 @@ def judged(entry):
 try:
     d = json.load(sys.stdin)
     plugin = plugin_paths(d.get("cwd") or ".")
-    implemented = reviewed = committed = covered = False  # covered: a review is newer than every unreviewed code commit
+    implemented = reviewed = committed = covered = pending_head = False  # covered: a review is newer than every unreviewed code commit
     pending = set()  # ids of `git commit` calls still waiting for their result
     for _, subagent, entry in history(d["transcript_path"]):
         if not subagent and judged(entry):
             if committed:
                 reviewed = False  # that review covered that commit; later work needs its own
-            committed = False
+            committed = pending_head = False  # a hashless commit was classified by HEAD at that Stop
         skill = counted(entry, plugin)
         if not subagent and briefed(entry):
             implemented = True  # keeps `reviewed`: a review run earlier still counts
@@ -288,9 +290,18 @@ try:
         for b in blocks(entry, "tool_result"):
             if b.get("tool_use_id") in pending:
                 pending.discard(b.get("tool_use_id"))
-                if implemented and not b.get("is_error") and not (covered and exempt_commit(d.get("cwd") or ".", sha_of(b))):
+                if not implemented or b.get("is_error"):
+                    continue
+                if pending_head:  # an earlier commit had no hash and is not HEAD any more: code
+                    committed, covered, pending_head = True, covered and reviewed, False
+                sha = sha_of(b)
+                if covered and not sha:  # `rtk` and similar tools drop the hash: judge the newest commit by HEAD at the end
+                    pending_head = True
+                elif not (covered and exempt_commit(d.get("cwd") or ".", sha)):
                     committed = True
                     covered = covered and reviewed
+    if pending_head and not exempt_commit(d.get("cwd") or ".", "HEAD"):
+        committed = True
     if committed and not reviewed:
         why = (
             f"{BLOCKED}, and this session committed without one. {how_to_review(plugin)} on the work "

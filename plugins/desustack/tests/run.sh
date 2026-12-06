@@ -286,13 +286,28 @@ echo 3 > "$R/tests/t.py"; echo 3 > "$R/src/d.txt"; fix tests_and_unknown
 blocked "gate: tests plus an unknown file count as code"  "$(stop_event "$c" false "$R")"
 echo 4 > "$R/tests/t.py"; fix nonrepo
 allow   "gate: a git error fails open"                    $G "$(stop_event "$c" false "$T")"
-case_ nohash "$judged"; git_run "$c" 'git commit -m fix'
-blocked "gate: a commit with no hash in its output counts as code" "$(stop_event "$c" false "$R")"
+hashless() { # name, then the commit counts: the output has no `[branch sha]` line, as under rtk
+  case_ "hashless-$1" "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed, 1 insertion(+)"
+}
+echo 6 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t; hashless tests
+allow   "gate: a hashless commit is judged by HEAD (tests only)" $G "$(stop_event "$c" false "$R")"
+git_run "$c" 'git commit -m fix2' false "ok 1 file changed, 1 insertion(+)"
+blocked "gate: two hashless commits: the older one cannot be told apart, so code" "$(stop_event "$c" false "$R")"
+edit src/a.py 's/x + 2/x + 3/'; rgit add -A; rgit commit -qm code; codesha="$(rgit rev-parse --short HEAD)"; hashless code
+blocked "gate: a hashless commit is judged by HEAD (code)" "$(stop_event "$c" false "$R")"
+case_ hashless-judged "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed"; stopped "$c"
+git_run "$c" 'git commit -m fix2' false "[main $(rgit rev-parse --short HEAD)] x"
+blocked "gate: a judged hashless commit is not reclassified by a later HEAD" "$(stop_event "$c" false "$R")"
+chmod +x "$R/src/a.py"; fix mode
+blocked "gate: a mode change is code"                     "$(stop_event "$c" false "$R")"
+{ printf '#!/usr/bin/env python3\n'; cat "$R/src/a.py"; } > "$T/x"; cp "$T/x" "$R/src/a.py"; rgit add -A; rgit commit -qm shebang
+edit src/a.py '1s/python3/python2/'; fix shebang
+blocked "gate: a shebang change in .py is code"           "$(stop_event "$c" false "$R")"
 echo 5 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t
 case_ unreviewed "$armed"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
 blocked "gate: a tests-only commit with no review blocks" "$(stop_event "$c" false "$R")"
 case_ lost "$armed"; git_run "$c" 'git commit -m feature'; review "$c"; stopped "$c"
-git_run "$c" 'git commit -m feature2'; stopped "$c"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
+git_run "$c" 'git commit -m feature2' false "[main $codesha] x"; stopped "$c"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
 blocked "gate: a commit left unreviewed by a judged Stop is not covered by an older review" "$(stop_event "$c" false "$R")"
 
 # subagents write their own transcript next to the session's
