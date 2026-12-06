@@ -6,9 +6,10 @@
 //   serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach]
 //                                                   serve the page; append each Send to events.jsonl AND print the same
 //                                                   line to stdout (this process is the agent's Monitor command).
-//                                                   Without --port it tries the port saved in server.json, then
-//                                                   4747 up to 4846 in steps of 1, then an OS-assigned port; only
-//                                                   EADDRINUSE moves on. --port N is exact: busy is an error.
+//                                                   Without --port it tries the port saved in server.json (so an
+//                                                   open tab resumes after a restart), then 4747 up to 4846 in
+//                                                   steps of 1, then an OS-assigned port; only EADDRINUSE moves
+//                                                   on. --port N is exact: busy is an error.
 //                                                   Loopback is the default: --lan listens on all interfaces and
 //                                                   prints a LAN URL next to the localhost one; --host ADDR is the
 //                                                   escape hatch. --open attempts to open the live page in a browser

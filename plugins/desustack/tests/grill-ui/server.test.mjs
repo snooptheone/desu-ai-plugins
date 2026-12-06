@@ -482,6 +482,7 @@ test("serve: reuses the last port from server.json, falls back to another port w
 });
 
 // A free window of ports for the base range, so these tests do not depend on 4747-4846 being free here.
+// Searches 10000-30000, below Linux's ephemeral range (32768+), so the OS never hands these ports out meanwhile.
 async function freeBase(span) {
   for (let base = 10000 + Math.floor(Math.random() * 20000); ; base += span + 1) {
     const socks = [];
