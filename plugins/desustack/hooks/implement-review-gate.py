@@ -7,9 +7,12 @@ has had both orders.
 Works with mattpocock's `implement` and `code-review`, added as personal skills with `npx skills`. The
 `mattpocock-skills` plugin's copies stand in only where the personal one is absent.
 Each commit is judged by the first Stop after it. Subagent commits and reviews count too.
+After a review, a commit that cannot change behavior (only tests, docs, Markdown, or comments and docstrings
+in .py, .mjs and .sh files) needs no new review: otherwise a review's own fixes would start a loop.
+Anything the hook cannot classify counts as code. A git error counts as exempt (fail open).
 Fails open: a gate that blocks on its own crash would stop every session, armed or not.
 """
-import glob, json, os, re, shlex, sys
+import ast, glob, json, os, re, shlex, subprocess, sys
 
 try:
     from mattpocock import PLUGIN, from_matt, plugin_paths, skills_dir
@@ -139,6 +142,132 @@ def _reads_commit(command, commenters):
     return False
 
 
+def sha_of(result):
+    """Abbreviated hash from `git commit` output (`[main abc1234] msg`), else None."""
+    content = result.get("content")
+    if not isinstance(content, str):
+        content = "".join(b.get("text", "") for b in content or [] if isinstance(b, dict))
+    m = re.search(r"^\[[^\]\n]* ([0-9a-f]{7,40})\]", content, re.M)
+    return m and m.group(1)
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-C", cwd, *args], capture_output=True, timeout=10, check=True).stdout.decode(errors="replace")
+
+
+def py_ast(text):
+    """AST dump without docstrings: comments, blanks and formatting never reach an AST."""
+    tree = ast.parse(text)
+    for node in ast.walk(tree):
+        body = getattr(node, "body", None)
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and body \
+                and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
+                and isinstance(body[0].value.value, str):
+            node.body = body[1:] or [ast.Pass()]
+    return ast.dump(tree)
+
+
+def _sh_quote(line, quote):
+    """Return the quote (' or \") still open at the end of a shell line, else None."""
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if quote is None:
+            if c == "\\":
+                i += 1
+            elif c == "#" and (i == 0 or line[i - 1] in " \t;(&|"):
+                break
+            elif c in ("'", '"'):
+                quote = c
+        elif quote == "'":
+            if c == "'":
+                quote = None
+        elif c == "\\":
+            i += 1
+        elif c == '"':
+            quote = None
+        i += 1
+    return quote
+
+
+def code_lines(text, ext):
+    """Lines of a .mjs or .sh file without whole-line comments and blanks.
+
+    shortcut: a trailing comment, code sharing a line with a `/* */` and an escaped backtick count as code.
+    """
+    out, block, inside = [], False, None  # inside: open template literal (mjs), heredoc delimiter or quote (sh)
+    for line in text.splitlines():
+        line, stripped = line.rstrip(), line.strip()
+        if inside is not None:
+            out.append(line)
+            if ext == ".sh":
+                if inside in ("'", '"'):
+                    inside = _sh_quote(line, inside)
+                elif stripped == inside:
+                    inside = None
+            if ext == ".mjs" and line.count("`") % 2:
+                inside = None
+            continue
+        if not stripped:
+            continue
+        if ext == ".sh" and stripped.startswith("#") and not stripped.startswith("#!"):
+            continue
+        if ext == ".mjs":
+            closes = stripped.find("*/")
+            only_end = closes != -1 and closes == len(stripped) - 2
+            if block:
+                block = closes == -1
+                if block or only_end:
+                    continue
+            elif stripped.startswith("//"):
+                continue
+            elif stripped.startswith("/*") and (closes == -1 or only_end):
+                block = closes == -1
+                continue
+            if line.count("`") % 2:
+                inside = True
+        if ext == ".sh":
+            quote = _sh_quote(line, None)
+            if quote is not None:
+                inside = quote
+            elif m := re.search(r"<<-?\s*['\"]?(\w+)", line):
+                inside = m.group(1)
+        out.append(line)
+    return out
+
+
+def same_behavior(old, new, ext):
+    if ext == ".py":
+        shebang = lambda text: text.split("\n", 1)[0] if text.startswith("#!") else ""  # the interpreter is behavior
+        return shebang(old) == shebang(new) and py_ast(old) == py_ast(new)
+    return code_lines(old, ext) == code_lines(new, ext)
+
+
+def exempt_commit(cwd, sha):
+    """True if the commit cannot change behavior. What the hook cannot classify counts as code; a git failure fails open."""
+    if not sha:
+        return False
+    try:
+        fields = git(cwd, "diff-tree", "--root", "--no-commit-id", "-r", "--no-renames", "--raw", "-z", sha).split("\0")[:-1]
+        if not fields:  # a merge or an empty commit
+            return False
+        for meta, path in zip(fields[::2], fields[1::2]):  # meta: ":100644 100644 <sha> <sha> M"
+            old_mode, new_mode, *_, status = meta[1:].split()
+            if path.endswith(".md") or {"tests", "docs"} & set(path.split("/")[:-1]):
+                continue
+            ext = os.path.splitext(path)[1]
+            if status != "M" or old_mode != new_mode or ext not in (".py", ".mjs", ".sh"):
+                return False
+            try:
+                if not same_behavior(git(cwd, "show", f"{sha}^:{path}"), git(cwd, "show", f"{sha}:{path}"), ext):
+                    return False
+            except (SyntaxError, ValueError, RecursionError):
+                return False
+        return True
+    except (subprocess.SubprocessError, OSError):
+        return True  # fail open
+
+
 def read(path, subagent):
     with open(path, errors="ignore") as f:
         for line in f:
@@ -169,28 +298,43 @@ def judged(entry):
 
 try:
     d = json.load(sys.stdin)
-    plugin = plugin_paths(d.get("cwd") or ".")
-    implemented = reviewed = committed = False
+    cwd = d.get("cwd") or "."
+    plugin = plugin_paths(cwd)
+    implemented = reviewed = committed = covered = hashless_head = False  # covered: a review is newer than every unreviewed code commit
     pending = set()  # ids of `git commit` calls still waiting for their result
     for _, subagent, entry in history(d["transcript_path"]):
-        if not subagent and judged(entry):
-            if committed:
-                reviewed = False  # that review covered that commit; later work needs its own
-            committed = False
+        if not subagent and entry.get("subtype") == "stop_hook_summary":
+            if judged(entry):
+                if committed or hashless_head:
+                    reviewed = False  # that review covered that commit; later work needs its own
+                committed = hashless_head = False  # a hashless commit was classified by HEAD at that Stop
+            elif hashless_head:  # this Stop blocked on that hashless commit, so it was code
+                committed, covered, hashless_head = True, False, False
         skill = counted(entry, plugin)
         if not subagent and briefed(entry):
             implemented = True  # keeps `reviewed`: a review run earlier still counts
         if not subagent and skill == "implement":
-            implemented, reviewed = True, False  # a new /implement restarts the requirement
+            implemented, reviewed, covered = True, False, False  # a new /implement restarts the requirement
         if implemented and skill == "code-review":
-            reviewed = True
+            reviewed = covered = True
         for b in blocks(entry, "tool_use"):
             if b.get("name") == "Bash" and is_commit((b.get("input") or {}).get("command", "")):
                 pending.add(b.get("id"))
         for b in blocks(entry, "tool_result"):
             if b.get("tool_use_id") in pending:
                 pending.discard(b.get("tool_use_id"))
-                committed = committed or (implemented and not b.get("is_error"))
+                if not implemented or b.get("is_error"):
+                    continue
+                if hashless_head:  # an earlier commit had no hash and is not HEAD any more: code
+                    committed, covered, hashless_head = True, covered and reviewed, False
+                sha = sha_of(b)
+                if covered and not sha and not subagent:  # `rtk` drops the hash: judge the newest session commit by HEAD at the end; HEAD says nothing of a subagent worktree
+                    hashless_head = True
+                elif not (covered and exempt_commit(cwd, sha)):
+                    committed = True
+                    covered = covered and reviewed
+    if hashless_head and not exempt_commit(cwd, "HEAD"):
+        committed = True
     if committed and not reviewed:
         why = (
             f"{BLOCKED}, and this session committed without one. {how_to_review(plugin)} on the work "

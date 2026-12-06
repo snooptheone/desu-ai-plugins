@@ -163,13 +163,13 @@ implement() { skill_load "$1" "$HOME/.claude/skills/implement"; }
 review() { skill_load "$1" "$HOME/.claude/skills/code-review"; }
 git_run() { # file command [is_error]
   jq -nc --arg c "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"c1",name:"Bash",input:{command:$c}}]}}' >> "$1"
-  jq -nc --argjson e "${3:-false}" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"c1",is_error:$e}]}}' >> "$1"
+  jq -nc --argjson e "${3:-false}" --arg o "${4:-}" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"c1",is_error:$e,content:$o}]}}' >> "$1"
 }
 skill_load() { # file folder [isMeta]
   jq -nc --arg c "Base directory for this skill: $2"$'\n\nbody' --argjson m "${3:-true}" \
     '{type:"user",isMeta:$m,message:{content:[{type:"text",text:$c}]}}' >> "$1"
 }
-stop_event() { jq -nc --arg t "$1" --argjson a "${2:-false}" '{hook_event_name:"Stop",transcript_path:$t,stop_hook_active:$a}'; }
+stop_event() { jq -nc --arg t "$1" --argjson a "${2:-false}" --arg w "${3:-}" '{hook_event_name:"Stop",transcript_path:$t,stop_hook_active:$a,cwd:$w}'; }
 case_() { c="$T/case-$1.jsonl"; : > "$c"; [ -n "${2:-}" ] && cat "$2" >> "$c"; } # sets $c, optionally copying a base
 blocked() { # name, event
   local out
@@ -216,6 +216,113 @@ case_ ticket2 "$ok"; stopped "$c"; git_run "$c" 'git commit -m y'
 blocked "gate: a review covers one judged commit, not the whole session" "$(stop_event "$c")"
 case_ later "$armed"; review "$c"; stopped "$c"; git_run "$c" 'git commit -m x'
 allow   "gate: a review with no commit yet carries to the next turn" $G "$(stop_event "$c")"
+
+# a fix commit after a review that cannot change behavior needs no new review
+R="$T/repo"; mkdir -p "$R/src" "$R/tests" "$R/docs"
+put() { cat > "$R/$1"; }
+rgit() { git -C "$R" -c user.name=t -c user.email=t@t "$@"; }
+edit() { sed "$2" "$R/$1" > "$T/x" && cp "$T/x" "$R/$1"; } # file, sed script
+rgit init -q
+put src/a.py <<'X'
+"""mod doc."""
+# note
+def f(x):
+    """f doc."""
+    return x + 1
+X
+put src/b.mjs <<'X'
+// note
+export const f = (x) => x + 1;
+const t = `
+// inside template
+`;
+X
+put src/c.sh <<'X'
+#!/bin/sh
+# note
+echo hi
+cat <<EOF
+# inside heredoc
+EOF
+X
+echo 1 > "$R/tests/t.py"; echo 1 > "$R/docs/x.txt"; echo 1 > "$R/README.md"; echo 1 > "$R/src/d.txt"
+rgit add -A; rgit commit -qm base
+case_ judged "$armed"; git_run "$c" 'git commit -m feature'; review "$c"; stopped "$c"; judged="$c"
+fix() { # name; the files are already edited: commit them, then build the transcript with that fix commit
+  rgit add -A; rgit commit -qm fix
+  case_ "fix-$1" "$judged"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
+}
+echo 2 > "$R/tests/t.py"; fix tests
+allow   "gate: a tests-only fix after a review passes"    $G "$(stop_event "$c" false "$R")"
+echo 2 > "$R/docs/x.txt"; fix docs
+allow   "gate: a docs-only fix after a review passes"     $G "$(stop_event "$c" false "$R")"
+echo 2 > "$R/README.md"; fix md
+allow   "gate: a Markdown-only fix after a review passes" $G "$(stop_event "$c" false "$R")"
+edit src/a.py 's/# note/# better note/'; fix pycomment
+allow   "gate: a .py comment-only fix passes"             $G "$(stop_event "$c" false "$R")"
+edit src/a.py 's/f doc/f docs, reworded/'; fix pydoc
+allow   "gate: a docstring-only fix passes"               $G "$(stop_event "$c" false "$R")"
+edit src/b.mjs 's|// note|// better note|'; fix mjscomment
+allow   "gate: a .mjs comment-only fix passes"            $G "$(stop_event "$c" false "$R")"
+edit src/c.sh 's|# note|# better note|'; fix shcomment
+allow   "gate: a .sh comment-only fix passes"             $G "$(stop_event "$c" false "$R")"
+edit src/a.py 's/# better note/# again/; s/x + 1/x + 2/'; fix mixed
+blocked "gate: a comment plus a logic change blocks"      "$(stop_event "$c" false "$R")"
+edit src/b.mjs 's/(x)/(y)/'; fix mjsrename
+blocked "gate: a rename in code blocks"                   "$(stop_event "$c" false "$R")"
+edit src/b.mjs 's/inside template/inside the template/'; fix template
+blocked "gate: a comment-looking line inside a template literal is code" "$(stop_event "$c" false "$R")"
+edit src/c.sh 's/inside heredoc/inside the heredoc/'; fix heredoc
+blocked "gate: a comment-looking line inside a heredoc is code" "$(stop_event "$c" false "$R")"
+printf '/* c */ x = 1;\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm blk; edit src/b.mjs 's|x = 1;|x = 2;|'; fix mjsblock
+blocked "gate: code sharing a line with a block comment is code" "$(stop_event "$c" false "$R")"
+printf '/* a */ y = 1; /* b */\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm blk2; edit src/b.mjs 's|y = 1;|y = 2;|'; fix mjsblock2
+blocked "gate: code between two block comments on one line is code" "$(stop_event "$c" false "$R")"
+printf '/* a\n   b */\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm ml; edit src/b.mjs 's|   b \*/|   better b */|'; fix mjsmultiline
+allow   "gate: a multi-line block comment edit passes"    $G "$(stop_event "$c" false "$R")"
+printf 'echo "\n# in a string\n"\n' >> "$R/src/c.sh"; rgit add -A; rgit commit -qm q; edit src/c.sh 's|# in a string|# in a changed string|'; fix shquote
+blocked "gate: a # line in a quoted shell string is code" "$(stop_event "$c" false "$R")"
+echo 2 > "$R/src/d.txt"; fix unknown
+blocked "gate: an unknown file type counts as code"       "$(stop_event "$c" false "$R")"
+echo 3 > "$R/tests/t.py"; echo 3 > "$R/src/d.txt"; fix tests_and_unknown
+blocked "gate: tests plus an unknown file count as code"  "$(stop_event "$c" false "$R")"
+echo 4 > "$R/tests/t.py"; fix nonrepo
+allow   "gate: a git error fails open"                    $G "$(stop_event "$c" false "$T")"
+hashless() { # name, then the commit counts: the output has no `[branch sha]` line, as under rtk
+  case_ "hashless-$1" "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed, 1 insertion(+)"
+}
+echo 6 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t; hashless tests
+allow   "gate: a hashless commit is judged by HEAD (tests only)" $G "$(stop_event "$c" false "$R")"
+git_run "$c" 'git commit -m fix2' false "ok 1 file changed, 1 insertion(+)"
+blocked "gate: two hashless commits: the older one cannot be told apart, so code" "$(stop_event "$c" false "$R")"
+edit src/a.py 's/x + 2/x + 3/'; rgit add -A; rgit commit -qm code; codesha="$(rgit rev-parse --short HEAD)"; hashless code
+blocked "gate: a hashless commit is judged by HEAD (code)" "$(stop_event "$c" false "$R")"
+hashless judged; stopped "$c"
+git_run "$c" 'git commit -m fix2' false "[main $(rgit rev-parse --short HEAD)] x"
+blocked "gate: a judged hashless commit is not reclassified by a later HEAD" "$(stop_event "$c" false "$R")"
+hashless reviewed; review "$c"; stopped "$c"
+git_run "$c" 'git commit -m next' false "[main $codesha] next"
+blocked "gate: a review that covered a hashless commit does not cover a later commit" "$(stop_event "$c" false "$R")"
+hashless blocked-then-skipped
+jq -nc '{subtype:"stop_hook_summary",hookErrors:["The implement skill requires a code review"]}' >> "$c"
+stopped "$c"
+echo 8 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t8
+git_run "$c" 'git commit -m fix2' false "[main $(rgit rev-parse --short HEAD)] fix2"
+blocked "gate: a hashless commit that blocked a Stop drops covered even after a later judged Stop" "$(stop_event "$c" false "$R")"
+chmod +x "$R/src/a.py"; fix mode
+blocked "gate: a mode change is code"                     "$(stop_event "$c" false "$R")"
+{ printf '#!/usr/bin/env python3\n'; cat "$R/src/a.py"; } > "$T/x"; cp "$T/x" "$R/src/a.py"; rgit add -A; rgit commit -qm shebang
+edit src/a.py '1s/python3/python2/'; fix shebang
+blocked "gate: a shebang change in .py is code"           "$(stop_event "$c" false "$R")"
+echo 7 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t7
+case_ hashless-sub "$judged"; d="${c%.jsonl}/subagents"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m fix' false "ok 1 file changed"
+blocked "gate: a hashless subagent commit is code, HEAD says nothing of its worktree" "$(stop_event "$c" false "$R")"
+echo 5 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t
+case_ unreviewed "$armed"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
+blocked "gate: a tests-only commit with no review blocks" "$(stop_event "$c" false "$R")"
+case_ lost "$armed"; git_run "$c" 'git commit -m feature'; review "$c"; stopped "$c"
+git_run "$c" 'git commit -m feature2' false "[main $codesha] x"; stopped "$c"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
+blocked "gate: a commit left unreviewed by a judged Stop is not covered by an older review" "$(stop_event "$c" false "$R")"
 
 # subagents write their own transcript next to the session's
 case_ sub "$armed"; main="$c"; d="${c%.jsonl}/subagents/workflows"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m x'
