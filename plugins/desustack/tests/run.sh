@@ -298,6 +298,9 @@ blocked "gate: a hashless commit is judged by HEAD (code)" "$(stop_event "$c" fa
 case_ hashless-judged "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed"; stopped "$c"
 git_run "$c" 'git commit -m fix2' false "[main $(rgit rev-parse --short HEAD)] x"
 blocked "gate: a judged hashless commit is not reclassified by a later HEAD" "$(stop_event "$c" false "$R")"
+case_ hashless-reviewed "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed"; review "$c"; stopped "$c"
+git_run "$c" 'git commit -m next' false "[main $codesha] next"
+blocked "gate: a review that covered a hashless commit does not cover a later commit" "$(stop_event "$c" false "$R")"
 chmod +x "$R/src/a.py"; fix mode
 blocked "gate: a mode change is code"                     "$(stop_event "$c" false "$R")"
 { printf '#!/usr/bin/env python3\n'; cat "$R/src/a.py"; } > "$T/x"; cp "$T/x" "$R/src/a.py"; rgit add -A; rgit commit -qm shebang

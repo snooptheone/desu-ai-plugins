@@ -274,7 +274,7 @@ try:
     pending = set()  # ids of `git commit` calls still waiting for their result
     for _, subagent, entry in history(d["transcript_path"]):
         if not subagent and judged(entry):
-            if committed:
+            if committed or pending_head:
                 reviewed = False  # that review covered that commit; later work needs its own
             committed = pending_head = False  # a hashless commit was classified by HEAD at that Stop
         skill = counted(entry, plugin)
