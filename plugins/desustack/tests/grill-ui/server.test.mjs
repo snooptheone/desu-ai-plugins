@@ -27,8 +27,12 @@ function lineReader(stream) {
 async function startServe(session, extra = []) {
   const child = spawn(process.execPath, [SERVER, "serve", "--session", session, ...extra], { env, stdio: ["ignore", "pipe", "inherit"] });
   const out = lineReader(child.stdout);
-  const ready = JSON.parse(await out.nth(1));
   const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); });
+  // A server that dies before its ready line fails the test in 10 s instead of hanging it.
+  let timer;
+  const line = await Promise.race([out.nth(1), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("serve printed no ready line in 10 s")), 10_000); })]).catch(async (e) => { await stop(); throw e; });
+  clearTimeout(timer);
+  const ready = JSON.parse(line);
   return { child, ready, out, stop };
 }
 const newSession = (cwd, topic = "Fonts") => JSON.parse(run(["new", "--topic", topic], { cwd }));
@@ -533,7 +537,12 @@ test("serve: a saved port outside 1-65535 is ignored, not a crash", async (t) =>
   assert.ok(portOf(s) > 0 && portOf(s) < 65536);
 });
 
-test("serve: an error other than EADDRINUSE is fatal and does not climb", () => {
+test("serve: an error other than EADDRINUSE is fatal and does not climb", async (t) => {
+  // The test needs 192.0.2.1 to be absent from this machine (no interface owns it, no ip_nonlocal_bind).
+  const probe = createServer();
+  const owned = await new Promise((r) => { probe.once("error", () => r(false)); probe.listen(0, "192.0.2.1", () => r(true)); });
+  probe.close();
+  if (owned) return t.skip("192.0.2.1 can be bound on this machine");
   const r = spawnSync(process.execPath, [SERVER, "serve", "--session", newSession(tmp("grill-fatal-")).session, "--host", "192.0.2.1"], { env, encoding: "utf8" });
   assert.notEqual(r.status, 0);
   assert.match(r.stderr, /EADDRNOTAVAIL/);
