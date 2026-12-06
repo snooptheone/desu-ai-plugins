@@ -88,6 +88,9 @@ The `desustack` hooks have their own evals: `bash plugins/desustack/tests/run.sh
 It also runs the `grill-ui` server and markdown tests. Run it before touching anything under `plugins/desustack/hooks/` or
 `plugins/desustack/skills/grill-ui/`.
 
+To try a changed `grill-ui` by hand, run `node plugins/desustack/skills/grill-ui/server.mjs <command>` from the worktree.
+An installed copy under `~/.claude/plugins/cache/` is a released version and ignores your edits.
+
 ### unifi end-to-end harness (`plugins/unifi/tests/e2e/`)
 
 `run.sh` restores a Proxmox snapshot of a UniFi OS test VM, runs the `*.e2e.js` files against it, restores again and
