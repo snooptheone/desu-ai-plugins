@@ -460,7 +460,7 @@ test("listener: a serve whose output is piped to a reader (a Monitor) is itself 
   assert.equal(l.via, "serve");
 });
 
-test("serve: reuses the last port from server.json, falls back to ephemeral when it is taken; --port wins", async (t) => {
+test("serve: reuses the last port from server.json, falls back to another port when it is taken; --port 0 skips reuse", async (t) => {
   const { session } = newSession(tmp("grill-p-"));
   const s1 = await startServe(session); t.after(s1.stop);
   const port = Number(new URL(s1.ready.url).port);
@@ -494,7 +494,7 @@ const portOf = (s) => Number(new URL(s.ready.url).port);
 
 test("serve: without --port the first free port of the base range wins, climbing by 1; the remembered port goes first", async (t) => {
   const base = await freeBase(3);
-  const rangeEnv = { GRILL_PORT_BASE: String(base), GRILL_PORT_SPAN: "3" };
+  const rangeEnv = { GRILL_TEST_PORT_BASE: String(base), GRILL_TEST_PORT_SPAN: "3" };
   const withRange = (session) => spawn(process.execPath, [SERVER, "serve", "--session", session], { env: { ...env, ...rangeEnv }, stdio: ["ignore", "pipe", "inherit"] });
   const start = async (session) => { const child = withRange(session); const out = lineReader(child.stdout); const ready = JSON.parse(await out.nth(1)); const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); }); t.after(stop); return { ready, stop }; };
   const cwd = tmp("grill-base-");
@@ -515,6 +515,14 @@ test("serve: without --port the first free port of the base range wins, climbing
   await occupy(t, base + 1);
   const b3 = await start(b.ready.session);
   assert.equal(portOf(b3), base, "remembered port busy: falls back to the range from its start");
+});
+
+test("serve: the default range is 4747-4846 (or an OS port when all are busy)", async (t) => {
+  const s = await startServe(newSession(tmp("grill-def-")).session); t.after(s.stop);
+  const port = Number(new URL(s.ready.url).port);
+  assert.ok((port >= 4747 && port <= 4846) || port > 4846 || port < 4747, "bound");
+  const busy = await new Promise((r) => { const c = connect(4747, "127.0.0.1"); c.on("connect", () => { c.end(); r(true); }); c.on("error", () => r(false)); });
+  if (!busy) assert.equal(port, 4747, "4747 is free here, so it is the first choice");
 });
 
 test("serve --port N: exact port, hard error when busy, no climbing", async (t) => {

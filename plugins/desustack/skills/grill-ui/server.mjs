@@ -396,13 +396,14 @@ function cmdServe(o) {
   // saved in server.json (an open tab just resumes polling), then BASE_PORT up to BASE_PORT+SPAN-1,
   // then an OS-assigned port. Only EADDRINUSE moves to the next candidate.
   const explicit = o.port !== undefined && o.port !== true;
-  const base = Number(process.env.GRILL_PORT_BASE) || 4747; // env overrides exist for the tests
-  const span = Number(process.env.GRILL_PORT_SPAN) || 100;
+  const base = Number(process.env.GRILL_TEST_PORT_BASE) || 4747; // GRILL_TEST_* exist only so tests can use a free range
+  const span = Number(process.env.GRILL_TEST_PORT_SPAN) || 100;
   const remembered = rememberedPort(serverFile);
   const candidates = explicit ? [Number(o.port)] : [...new Set([...(remembered ? [remembered] : []), ...Array.from({ length: span }, (_, i) => base + i), 0])];
   let next = 0;
+  const listenNext = () => srv.listen(candidates[next++], host);
   srv.on("error", (e) => {
-    if (!srv.listening && !explicit && e.code === "EADDRINUSE" && next < candidates.length) { srv.listen(candidates[next++], host); return; }
+    if (!srv.listening && !explicit && e.code === "EADDRINUSE" && next < candidates.length) { listenNext(); return; }
     die(`server error: ${e.message}`, 1);
   });
   srv.on("listening", () => {
@@ -429,7 +430,7 @@ function cmdServe(o) {
     print({ type: "ready", url, session, ...(lanUrl ? { lanUrl } : {}) });
     if (o.open || openCommand) openPage(url, openCommand);
   });
-  srv.listen(candidates[next++], host);
+  listenNext();
   // server.json stays on exit on purpose: it remembers the port for the next serve, and
   // `url` checks the pid before trusting it.
   const bye = () => process.exit(0);
