@@ -45,6 +45,7 @@ def segments(command):
 
 
 def reason(tokens, cwd=""):
+    # shortcut: one leading `rtk` is stripped, for every rule below; `rtk -v gh` and `rtk rtk gh` pass. Upgrade if seen.
     if tokens[0] == "rtk" and len(tokens) > 1:  # RTK wraps the real command
         tokens = tokens[1:]
     name = tokens[0]
@@ -79,7 +80,6 @@ def reason(tokens, cwd=""):
             paths.append(t)
         if "/" in paths and "-maxdepth" not in rest:  # with -maxdepth it ends at once
             return "`find /` walks the whole disk and times out. Start from the repository or a specific directory."
-    # shortcut: the `rtk` prefix is stripped once and without flags (`rtk -v gh` passes); upgrade if seen.
     # shortcut: only a direct `gh issue|pr view`, and `-c` alone; `gh -R repo issue view` and `-cx` pass.
     if name == "gh" and rest[:1] in (["issue"], ["pr"]) and rest[1:2] == ["view"]:
         has_json_or_web = any(t in ("--web", "-w", "--json") or t.startswith("--json=") for t in rest)
