@@ -1,13 +1,9 @@
 // The markdown renderer lives inside page.html (issue #9). These tests pull it out and run it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
+import { pageHtml } from "./load-page.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const pageHtml = fs.readFileSync(path.join(here, "..", "..", "skills", "grill-ui", "page.html"), "utf8");
 
 // The page's own escape function: md() builds on it, so the parity check
 // must run against what the page actually ships, not a copy.

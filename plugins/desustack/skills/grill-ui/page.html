@@ -365,19 +365,18 @@ const qs = () => (S && Array.isArray(S.questions) ? S.questions : []);
 const byId = (id) => qs().find((q) => q.id === id);
 const isOpen = (q) => q.status === "open" || q.status === "reopened";
 const curRound = () => qs().reduce((m, q) => Math.max(m, Number(q.round) || 0), 0);
-const rounds = () => { const m = new Map(); for (const q of qs()) { const r = Number(q.round) || 0; if (!m.has(r)) m.set(r, []); m.get(r).push(q); } return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([r, list]) => [r, byLevel(list)]); };
+const rounds = () => { const m = new Map(); for (const q of qs()) { const r = Number(q.round) || 0; if (!m.has(r)) m.set(r, []); m.get(r).push(q); } return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([r, list]) => [r, orderRound(list)]); };
 const firstOpen = () => {
   const all = rounds();
   return all.find(([r]) => r === curRound())?.[1].find(isOpen) || all.flatMap(([, list]) => list).find(isOpen) || qs()[qs().length - 1] || null;
 };
-// Importance levels: how much attention a question deserves. Within a round the list sorts where
-// your judgment matters first; a question with no level sorts with Check, and a round with no
-// levels at all keeps its order, so an older session looks exactly as it did.
+// Importance levels: how much attention a question deserves. They show as a badge on the card and
+// do not affect order: within a round questions sort by id (Q1, Q2, Q5). A round with no levels,
+// and a session from before levels existed, keeps its order and looks exactly as it did.
 const LEVEL_NAMES = { careful: "Decide carefully", yours: "Your call", check: "Check", skim: "Skim" };
-const LEVEL_RANK = { careful: 0, yours: 1, check: 2, skim: 3 };
 const levelOf = (q) => (q && typeof q.level === "string" && Object.hasOwn(LEVEL_NAMES, q.level) ? q.level : null);
-const byLevel = (list) => (!list.some(levelOf) ? list
-  : list.slice().sort((a, b) => LEVEL_RANK[levelOf(a) || "check"] - LEVEL_RANK[levelOf(b) || "check"] || String(a.id).localeCompare(String(b.id), undefined, { numeric: true })));
+const orderRound = (list) => (!list.some(levelOf) ? list
+  : list.slice().sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true })));
 // Ratings: each option scored good|mixed|poor|na on the grill's axes (these four unless the agent
 // replaced them at the start). One chip per rated axis, in axis order; "na" and unrated axes show none.
 const DEFAULT_AXES = [{ key: "ux", name: "User experience" }, { key: "correct", name: "Technical correctness" }, { key: "risk", name: "Risk" }, { key: "cost", name: "Cost" }];

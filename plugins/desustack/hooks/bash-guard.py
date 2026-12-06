@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse (Bash): deny four commands that waste a session.
+"""PreToolUse (Bash): deny five commands that waste a session.
 
 - `cd DIR` that goes down or sideways: the shell's cwd persists across Bash calls, so the rest of the
   session runs from DIR (it once ended inside node_modules). Going up or staying put is allowed.
@@ -7,6 +7,8 @@
   running the command, so it kills itself and the call returns exit 144 with nothing stopped.
 - `find /`: walks the whole filesystem (/proc, /sys, every mount) and times out after 120 s.
 - `--root /` (vitest and friends): same walk through the test runner.
+- `gh issue view` or `gh pr view` with `--comments` (or `-c`) and no `--json[=...]`, `--web` or `-w`:
+  off a TTY, `--comments` prints only the comments, so an issue with none comes back empty.
 Only a command in command position is checked, so a commit message quoting these is left alone,
 and so is the body of a heredoc (a script being written is text, not commands).
 """
@@ -43,6 +45,9 @@ def segments(command):
 
 
 def reason(tokens, cwd=""):
+    # shortcut: one leading `rtk` is stripped, for every rule below; `rtk -v gh` and `rtk rtk gh` pass. Upgrade if seen.
+    if tokens[0] == "rtk" and len(tokens) > 1:  # RTK wraps the real command
+        tokens = tokens[1:]
     name = tokens[0]
     rest = tokens[1:]
     if name == "cd" and cwd:
@@ -75,6 +80,14 @@ def reason(tokens, cwd=""):
             paths.append(t)
         if "/" in paths and "-maxdepth" not in rest:  # with -maxdepth it ends at once
             return "`find /` walks the whole disk and times out. Start from the repository or a specific directory."
+    # shortcut: only a direct `gh issue|pr view`, and `-c` alone; `gh -R repo issue view` and `-cx` pass. Widen if seen.
+    if name == "gh" and rest[:1] in (["issue"], ["pr"]) and rest[1:2] == ["view"]:
+        has_json_or_web = any(t in ("--web", "-w", "--json") or t.startswith("--json=") for t in rest)
+        if ("--comments" in rest or "-c" in rest) and not has_json_or_web:
+            return (
+                f"`gh {rest[0]} view --comments` prints only the comments off a TTY, so it can come back empty. "
+                f"Use `gh {rest[0]} view <n> --json number,title,body,labels,comments`."
+            )
     for i, t in enumerate(tokens):
         if t == "--root=/" or (t == "--root" and i + 1 < len(tokens) and tokens[i + 1] == "/"):
             return "`--root /` makes the runner walk the whole disk. Run from inside the package (e.g. `( cd backend && npx vitest run <file> )`)."
