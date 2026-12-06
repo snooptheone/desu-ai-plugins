@@ -526,6 +526,19 @@ test("serve: with the default base port 4747 busy, the server climbs past it", a
   assert.ok(portOf(busy) > 4747, "4747 busy: climbs past it");
 });
 
+test("serve: a saved port outside 1-65535 is ignored, not a crash", async (t) => {
+  const { session } = newSession(tmp("grill-bad-"));
+  writeFileSync(join(session, "server.json"), JSON.stringify({ port: 70000 }));
+  const s = await startServe(session); t.after(s.stop);
+  assert.ok(portOf(s) > 0 && portOf(s) < 65536);
+});
+
+test("serve: an error other than EADDRINUSE is fatal and does not climb", () => {
+  const r = spawnSync(process.execPath, [SERVER, "serve", "--session", newSession(tmp("grill-fatal-")).session, "--host", "192.0.2.1"], { env, encoding: "utf8" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /EADDRNOTAVAIL/);
+});
+
 test("serve --port N: exact port, hard error when busy, no climbing", async (t) => {
   const base = await freeBase(1);
   await occupy(t, base);
