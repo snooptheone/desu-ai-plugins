@@ -38,3 +38,11 @@ test("a round with no levels keeps its order", () => {
   const out = loadRounds([{ id: "Q5", round: 1 }, { id: "Q2", round: 1 }]);
   assert.deepEqual(ids(out[0][1]), ["Q5", "Q2"]);
 });
+
+test("page script declares no top-level const twice", () => {
+  const script = pageHtml.match(/<script>([\s\S]*)<\/script>/)?.[1];
+  assert.ok(script, "script block missing in page.html");
+  const names = [...script.matchAll(/^const (\w+) =/gm)].map((m) => m[1]);
+  const dupes = names.filter((n, i) => names.indexOf(n) !== i);
+  assert.deepEqual(dupes, []);
+});
