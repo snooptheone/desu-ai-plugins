@@ -32,7 +32,7 @@
     {
       "name": "desustack",
       "description": "Engineering skills, guardrail hooks and a read-only Explore agent: PR workflow (modernize, takeover, leaving-pr-comments), principle skills, unslop, blast-radius, grill-ui (grilling on a browser page) and more, plus Bash guards that block self-inflicted session failures.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "author": {
         "name": "snooptheone"
       },
