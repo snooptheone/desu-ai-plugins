@@ -274,6 +274,8 @@ edit src/b.mjs 's/inside template/inside the template/'; fix template
 blocked "gate: a comment-looking line inside a template literal is code" "$(stop_event "$c" false "$R")"
 edit src/c.sh 's/inside heredoc/inside the heredoc/'; fix heredoc
 blocked "gate: a comment-looking line inside a heredoc is code" "$(stop_event "$c" false "$R")"
+printf '/* c */ x = 1;\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm blk; edit src/b.mjs 's|x = 1;|x = 2;|'; fix mjsblock
+blocked "gate: code sharing a line with a block comment is code" "$(stop_event "$c" false "$R")"
 echo 2 > "$R/src/d.txt"; fix unknown
 blocked "gate: an unknown file type counts as code"       "$(stop_event "$c" false "$R")"
 echo 3 > "$R/tests/t.py"; echo 3 > "$R/src/d.txt"; fix tests_and_unknown

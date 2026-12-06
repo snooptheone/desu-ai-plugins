@@ -170,7 +170,7 @@ def py_ast(text):
 def code_lines(text, ext):
     """Lines of a .mjs or .sh file without whole-line comments and blanks.
 
-    shortcut: a trailing comment, a `/* */` that shares a line with code, a quoted multi-line string in
+    shortcut: a trailing comment, code sharing a line with a `/* */`, a quoted multi-line string in
     shell and an escaped backtick count as code; parse them if agents start editing those.
     """
     out, block, inside = [], False, None  # inside: open template literal (mjs) or heredoc delimiter (sh)
@@ -189,12 +189,13 @@ def code_lines(text, ext):
             continue
         if ext == ".mjs":
             if block:
-                block = not stripped.endswith("*/")
+                block = "*/" not in stripped
+                if block or stripped.endswith("*/"):
+                    continue
+            elif stripped.startswith("//"):
                 continue
-            if stripped.startswith("//"):
-                continue
-            if stripped.startswith("/*"):
-                block = not stripped.endswith("*/")
+            elif stripped.startswith("/*") and ("*/" not in stripped or stripped.endswith("*/")):
+                block = "*/" not in stripped
                 continue
             if line.count("`") % 2:
                 inside = True
@@ -211,7 +212,7 @@ def same_behavior(old, new, ext):
 
 
 def exempt_commit(cwd, sha):
-    """True if the commit cannot change behavior. No hash, or a diff the hook cannot read, counts as code."""
+    """True if the commit cannot change behavior. What the hook cannot classify counts as code; a git failure fails open."""
     if not sha:
         return False
     try:
@@ -219,7 +220,7 @@ def exempt_commit(cwd, sha):
         if not fields:  # a merge or an empty commit
             return False
         for status, path in zip(fields[::2], fields[1::2]):
-            if path.endswith(".md") or {"tests", "test", "docs"} & set(path.split("/")[:-1]):
+            if path.endswith(".md") or {"tests", "docs"} & set(path.split("/")[:-1]):
                 continue
             ext = os.path.splitext(path)[1]
             if status != "M" or ext not in (".py", ".mjs", ".sh"):
@@ -227,7 +228,7 @@ def exempt_commit(cwd, sha):
             try:
                 if not same_behavior(git(cwd, "show", f"{sha}^:{path}"), git(cwd, "show", f"{sha}:{path}"), ext):
                     return False
-            except SyntaxError:
+            except (SyntaxError, ValueError, RecursionError):
                 return False
         return True
     except (subprocess.SubprocessError, OSError):
