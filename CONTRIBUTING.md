@@ -44,3 +44,9 @@ the scope of what was reused actually changes.
   problem that exists today, not one that might exist for a model nobody's using yet
   (see the `AGENTS.md` "Known gotchas" section for the reasoning behind the knobs that
   already exist).
+- Tests that start a process fail within a bounded time (a ready-line timeout that stops
+  the child), so a crashed child fails the test instead of hanging the run.
+- Every assertion can fail: no condition that holds for any value (`a || b || c` covering
+  all cases), and no skip that hides the case the test names.
+- A test does not release a resource (a port, a file) and expect to get the same one back:
+  another process can take it in between. Hold it until the assertion is done.
