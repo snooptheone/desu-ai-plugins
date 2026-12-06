@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pageHtml = fs.readFileSync(path.join(here, "..", "..", "skills", "grill-ui", "page.html"), "utf8");
 
+// shortcut: slices page.html between two text markers; move them and this fails, then switch to real parsing.
 function loadRounds(questions) {
   const rounds = pageHtml.match(/^const rounds = .*$/m);
   const start = pageHtml.indexOf("const LEVEL_NAMES");
