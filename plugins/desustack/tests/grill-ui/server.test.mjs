@@ -478,6 +478,53 @@ test("serve: reuses the last port from server.json, falls back to ephemeral when
   assert.notEqual(new URL(s4.ready.url).port, String(port), "explicit --port 0 skips reuse");
 });
 
+// A free window of ports for the base range, so these tests do not depend on 4747-4846 being free here.
+async function freeBase(span) {
+  for (let base = 20000 + Math.floor(Math.random() * 20000); ; base += span + 1) {
+    const socks = [];
+    try {
+      for (let i = 0; i < span; i++) { const b = createServer(); await new Promise((r, j) => { b.once("error", j); b.listen(base + i, "127.0.0.1", r); }); socks.push(b); }
+      await Promise.all(socks.map((b) => new Promise((r) => b.close(r))));
+      return base;
+    } catch { await Promise.all(socks.map((b) => new Promise((r) => b.close(r)))); }
+  }
+}
+const occupy = async (t, port) => { const b = createServer(); await new Promise((r) => b.listen(port, "127.0.0.1", r)); t.after(() => b.close()); return b; };
+const portOf = (s) => Number(new URL(s.ready.url).port);
+
+test("serve: without --port the first free port of the base range wins, climbing by 1; the remembered port goes first", async (t) => {
+  const base = await freeBase(3);
+  const rangeEnv = { GRILL_PORT_BASE: String(base), GRILL_PORT_SPAN: "3" };
+  const withRange = (session) => spawn(process.execPath, [SERVER, "serve", "--session", session], { env: { ...env, ...rangeEnv }, stdio: ["ignore", "pipe", "inherit"] });
+  const start = async (session) => { const child = withRange(session); const out = lineReader(child.stdout); const ready = JSON.parse(await out.nth(1)); const stop = () => new Promise((res) => { if (child.exitCode !== null) return res(); child.on("exit", res); child.kill(); }); t.after(stop); return { ready, stop }; };
+  const cwd = tmp("grill-base-");
+  const a = await start(newSession(cwd, "A").session);
+  assert.equal(portOf(a), base, "a fresh session takes the base port");
+  const b = await start(newSession(cwd, "B").session);
+  assert.equal(portOf(b), base + 1, "base busy: next port");
+  const c = await start(newSession(cwd, "C").session);
+  assert.equal(portOf(c), base + 2);
+  const d = await start(newSession(cwd, "D").session);
+  assert.ok(![base, base + 1, base + 2].includes(portOf(d)), "whole range busy: OS-assigned port");
+  assert.equal(JSON.parse(readFileSync(join(d.ready.session, "server.json"), "utf8")).port, portOf(d), "server.json reports the bound port");
+  // remembered port first, then the range
+  await b.stop();
+  const b2 = await start(b.ready.session);
+  assert.equal(portOf(b2), base + 1, "restart reuses the remembered port");
+  await b2.stop(); await a.stop();
+  await occupy(t, base + 1);
+  const b3 = await start(b.ready.session);
+  assert.equal(portOf(b3), base, "remembered port busy: falls back to the range from its start");
+});
+
+test("serve --port N: exact port, hard error when busy, no climbing", async (t) => {
+  const base = await freeBase(1);
+  await occupy(t, base);
+  const r = spawnSync(process.execPath, [SERVER, "serve", "--session", newSession(tmp("grill-exact-")).session, "--port", String(base)], { env, encoding: "utf8" });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /EADDRINUSE/);
+});
+
 test("sessions: lists this project's sessions newest first, unfinished by default, --all includes finished", async () => {
   const cwd = tmp("grill-ls-");
   const a = newSession(cwd, "First topic");

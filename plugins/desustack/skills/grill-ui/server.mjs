@@ -6,8 +6,9 @@
 //   serve    --session DIR [--port N] [--host ADDR | --lan] [--open | --open-command P] [--detach]
 //                                                   serve the page; append each Send to events.jsonl AND print the same
 //                                                   line to stdout (this process is the agent's Monitor command).
-//                                                   Without --port it retries the port it used last time, then falls
-//                                                   back to an ephemeral one, so an open tab survives a restart.
+//                                                   Without --port it tries the port saved in server.json, then
+//                                                   4747 up to 4846 in steps of 1, then an OS-assigned port; only
+//                                                   EADDRINUSE moves on. --port N is exact: busy is an error.
 //                                                   Loopback is the default: --lan listens on all interfaces and
 //                                                   prints a LAN URL next to the localhost one; --host ADDR is the
 //                                                   escape hatch. --open attempts to open the live page in a browser
@@ -391,12 +392,17 @@ function cmdServe(o) {
     }
     json(res, 404, { error: "not found" });
   });
-  // Port choice: an explicit --port wins; otherwise retry last time's port (so an open tab
-  // just resumes polling after a restart) and fall back to ephemeral if it is taken.
+  // Port choice: an explicit --port is exact (busy = error). Otherwise try, in order: the port
+  // saved in server.json (an open tab just resumes polling), then BASE_PORT up to BASE_PORT+SPAN-1,
+  // then an OS-assigned port. Only EADDRINUSE moves to the next candidate.
   const explicit = o.port !== undefined && o.port !== true;
-  let attempt = explicit ? Number(o.port) : rememberedPort(serverFile);
+  const base = Number(process.env.GRILL_PORT_BASE) || 4747; // env overrides exist for the tests
+  const span = Number(process.env.GRILL_PORT_SPAN) || 100;
+  const remembered = rememberedPort(serverFile);
+  const candidates = explicit ? [Number(o.port)] : [...new Set([...(remembered ? [remembered] : []), ...Array.from({ length: span }, (_, i) => base + i), 0])];
+  let next = 0;
   srv.on("error", (e) => {
-    if (!srv.listening && !explicit && attempt !== 0 && e.code === "EADDRINUSE") { attempt = 0; srv.listen(0, host); return; }
+    if (!srv.listening && !explicit && e.code === "EADDRINUSE" && next < candidates.length) { srv.listen(candidates[next++], host); return; }
     die(`server error: ${e.message}`, 1);
   });
   srv.on("listening", () => {
@@ -423,7 +429,7 @@ function cmdServe(o) {
     print({ type: "ready", url, session, ...(lanUrl ? { lanUrl } : {}) });
     if (o.open || openCommand) openPage(url, openCommand);
   });
-  srv.listen(attempt, host);
+  srv.listen(candidates[next++], host);
   // server.json stays on exit on purpose: it remembers the port for the next serve, and
   // `url` checks the pid before trusting it.
   const bye = () => process.exit(0);

@@ -25,7 +25,7 @@ Its authority ends at the grill. The server accepts a POST from any local proces
 
 1. From the project folder: `node $SKILL/server.mjs new --topic "<topic>" --intent "<the user's goal, 1-2 sentences>"`. Keep `session` from the JSON line. Omit `--intent` when the topic came with no goal.
 2. Patch round 1: the whole frontier, any `terms`, and `"agent": {"status": "waiting"}`.
-3. `node $SKILL/server.mjs serve --session <session> --detach`. The ready line has the `url`.
+3. `node $SKILL/server.mjs serve --session <session> --detach`. The ready line has the `url`. Without `--port` the server tries the port saved in `server.json`, then 4747 up to 4846 in steps of 1, then an OS-assigned port, moving on only when a port is busy. The ready line and `server.json` report the port actually bound. `--port N` is exact: a busy port is an error.
    - With a built-in Browser pane, open the url there.
    - Otherwise add `--open` (first start only).
    - To answer from a second machine, add `--lan` and give the user the `lanUrl` exactly, token included.
