@@ -276,10 +276,12 @@ edit src/c.sh 's/inside heredoc/inside the heredoc/'; fix heredoc
 blocked "gate: a comment-looking line inside a heredoc is code" "$(stop_event "$c" false "$R")"
 printf '/* c */ x = 1;\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm blk; edit src/b.mjs 's|x = 1;|x = 2;|'; fix mjsblock
 blocked "gate: code sharing a line with a block comment is code" "$(stop_event "$c" false "$R")"
+printf '/* a */ y = 1; /* b */\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm blk2; edit src/b.mjs 's|y = 1;|y = 2;|'; fix mjsblock2
+blocked "gate: code between two block comments on one line is code" "$(stop_event "$c" false "$R")"
 printf '/* a\n   b */\n' >> "$R/src/b.mjs"; rgit add -A; rgit commit -qm ml; edit src/b.mjs 's|   b \*/|   better b */|'; fix mjsmultiline
 allow   "gate: a multi-line block comment edit passes"    $G "$(stop_event "$c" false "$R")"
 printf 'echo "\n# in a string\n"\n' >> "$R/src/c.sh"; rgit add -A; rgit commit -qm q; edit src/c.sh 's|# in a string|# in a changed string|'; fix shquote
-allow   "gate: known limit, a # line in a quoted shell string is dropped" $G "$(stop_event "$c" false "$R")"
+blocked "gate: a # line in a quoted shell string is code" "$(stop_event "$c" false "$R")"
 echo 2 > "$R/src/d.txt"; fix unknown
 blocked "gate: an unknown file type counts as code"       "$(stop_event "$c" false "$R")"
 echo 3 > "$R/tests/t.py"; echo 3 > "$R/src/d.txt"; fix tests_and_unknown
@@ -295,12 +297,18 @@ git_run "$c" 'git commit -m fix2' false "ok 1 file changed, 1 insertion(+)"
 blocked "gate: two hashless commits: the older one cannot be told apart, so code" "$(stop_event "$c" false "$R")"
 edit src/a.py 's/x + 2/x + 3/'; rgit add -A; rgit commit -qm code; codesha="$(rgit rev-parse --short HEAD)"; hashless code
 blocked "gate: a hashless commit is judged by HEAD (code)" "$(stop_event "$c" false "$R")"
-case_ hashless-judged "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed"; stopped "$c"
+hashless judged; stopped "$c"
 git_run "$c" 'git commit -m fix2' false "[main $(rgit rev-parse --short HEAD)] x"
 blocked "gate: a judged hashless commit is not reclassified by a later HEAD" "$(stop_event "$c" false "$R")"
-case_ hashless-reviewed "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed"; review "$c"; stopped "$c"
+hashless reviewed; review "$c"; stopped "$c"
 git_run "$c" 'git commit -m next' false "[main $codesha] next"
 blocked "gate: a review that covered a hashless commit does not cover a later commit" "$(stop_event "$c" false "$R")"
+hashless blocked-then-skipped
+jq -nc '{subtype:"stop_hook_summary",hookErrors:["The implement skill requires a code review"]}' >> "$c"
+stopped "$c"
+echo 8 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t8
+git_run "$c" 'git commit -m fix2' false "[main $(rgit rev-parse --short HEAD)] fix2"
+blocked "gate: a hashless commit that blocked a Stop drops covered even after a later judged Stop" "$(stop_event "$c" false "$R")"
 chmod +x "$R/src/a.py"; fix mode
 blocked "gate: a mode change is code"                     "$(stop_event "$c" false "$R")"
 { printf '#!/usr/bin/env python3\n'; cat "$R/src/a.py"; } > "$T/x"; cp "$T/x" "$R/src/a.py"; rgit add -A; rgit commit -qm shebang

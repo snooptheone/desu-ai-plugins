@@ -167,20 +167,44 @@ def py_ast(text):
     return ast.dump(tree)
 
 
+def _sh_quote(line, quote):
+    """Return the quote (' or \") still open at the end of a shell line, else None."""
+    i = 0
+    while i < len(line):
+        c = line[i]
+        if quote is None:
+            if c == "\\":
+                i += 1
+            elif c == "#" and (i == 0 or line[i - 1] in " \t;(&|"):
+                break
+            elif c in ("'", '"'):
+                quote = c
+        elif quote == "'":
+            if c == "'":
+                quote = None
+        elif c == "\\":
+            i += 1
+        elif c == '"':
+            quote = None
+        i += 1
+    return quote
+
+
 def code_lines(text, ext):
     """Lines of a .mjs or .sh file without whole-line comments and blanks.
 
-    shortcut: a trailing comment, code sharing a line with a `/* */` and an escaped backtick count as
-    code. A `#` line inside a multi-line quoted shell string is dropped as a comment, so a change to it
-    is not reviewed; parse quotes if agents start editing embedded scripts.
+    shortcut: a trailing comment, code sharing a line with a `/* */` and an escaped backtick count as code.
     """
-    out, block, inside = [], False, None  # inside: open template literal (mjs) or heredoc delimiter (sh)
+    out, block, inside = [], False, None  # inside: open template literal (mjs), heredoc delimiter or quote (sh)
     for line in text.splitlines():
         line, stripped = line.rstrip(), line.strip()
         if inside is not None:
             out.append(line)
-            if ext == ".sh" and stripped == inside:
-                inside = None
+            if ext == ".sh":
+                if inside in ("'", '"'):
+                    inside = _sh_quote(line, inside)
+                elif stripped == inside:
+                    inside = None
             if ext == ".mjs" and line.count("`") % 2:
                 inside = None
             continue
@@ -189,20 +213,25 @@ def code_lines(text, ext):
         if ext == ".sh" and stripped.startswith("#") and not stripped.startswith("#!"):
             continue
         if ext == ".mjs":
-            closes = "*/" in stripped
+            closes = stripped.find("*/")
+            only_end = closes != -1 and closes == len(stripped) - 2
             if block:
-                block = not closes
-                if block or stripped.endswith("*/"):
+                block = closes == -1
+                if block or only_end:
                     continue
             elif stripped.startswith("//"):
                 continue
-            elif stripped.startswith("/*") and (not closes or stripped.endswith("*/")):
-                block = not closes
+            elif stripped.startswith("/*") and (closes == -1 or only_end):
+                block = closes == -1
                 continue
             if line.count("`") % 2:
                 inside = True
-        if ext == ".sh" and (m := re.search(r"<<-?\s*['\"]?(\w+)", line)):
-            inside = m.group(1)
+        if ext == ".sh":
+            quote = _sh_quote(line, None)
+            if quote is not None:
+                inside = quote
+            elif m := re.search(r"<<-?\s*['\"]?(\w+)", line):
+                inside = m.group(1)
         out.append(line)
     return out
 
@@ -269,14 +298,18 @@ def judged(entry):
 
 try:
     d = json.load(sys.stdin)
-    plugin = plugin_paths(d.get("cwd") or ".")
-    implemented = reviewed = committed = covered = pending_head = False  # covered: a review is newer than every unreviewed code commit
+    cwd = d.get("cwd") or "."
+    plugin = plugin_paths(cwd)
+    implemented = reviewed = committed = covered = hashless_head = False  # covered: a review is newer than every unreviewed code commit
     pending = set()  # ids of `git commit` calls still waiting for their result
     for _, subagent, entry in history(d["transcript_path"]):
-        if not subagent and judged(entry):
-            if committed or pending_head:
-                reviewed = False  # that review covered that commit; later work needs its own
-            committed = pending_head = False  # a hashless commit was classified by HEAD at that Stop
+        if not subagent and entry.get("subtype") == "stop_hook_summary":
+            if judged(entry):
+                if committed or hashless_head:
+                    reviewed = False  # that review covered that commit; later work needs its own
+                committed = hashless_head = False  # a hashless commit was classified by HEAD at that Stop
+            elif hashless_head:  # this Stop blocked on that hashless commit, so it was code
+                committed, covered, hashless_head = True, False, False
         skill = counted(entry, plugin)
         if not subagent and briefed(entry):
             implemented = True  # keeps `reviewed`: a review run earlier still counts
@@ -292,15 +325,15 @@ try:
                 pending.discard(b.get("tool_use_id"))
                 if not implemented or b.get("is_error"):
                     continue
-                if pending_head:  # an earlier commit had no hash and is not HEAD any more: code
-                    committed, covered, pending_head = True, covered and reviewed, False
+                if hashless_head:  # an earlier commit had no hash and is not HEAD any more: code
+                    committed, covered, hashless_head = True, covered and reviewed, False
                 sha = sha_of(b)
                 if covered and not sha and not subagent:  # `rtk` drops the hash: judge the newest session commit by HEAD at the end; HEAD says nothing of a subagent worktree
-                    pending_head = True
-                elif not (covered and exempt_commit(d.get("cwd") or ".", sha)):
+                    hashless_head = True
+                elif not (covered and exempt_commit(cwd, sha)):
                     committed = True
                     covered = covered and reviewed
-    if pending_head and not exempt_commit(d.get("cwd") or ".", "HEAD"):
+    if hashless_head and not exempt_commit(cwd, "HEAD"):
         committed = True
     if committed and not reviewed:
         why = (
