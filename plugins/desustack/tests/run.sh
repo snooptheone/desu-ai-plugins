@@ -212,8 +212,6 @@ case_ other "$done_"; stopped "$c" 'some other hook failed'
 allow   "gate: another hook's error still ends the turn"  $G "$(stop_event "$c")"
 case_ compact "$done_"; typed "$c" 'This session is being continued'; typed "$c" '<task-notification>done</task-notification>'
 blocked "gate: compaction or a notification mid-turn keeps the commit" "$(stop_event "$c")"
-case_ ticket2 "$ok"; stopped "$c"; git_run "$c" 'git commit -m y'
-blocked "gate: a review covers one judged commit, not the whole session" "$(stop_event "$c")"
 case_ later "$armed"; review "$c"; stopped "$c"; git_run "$c" 'git commit -m x'
 allow   "gate: a review with no commit yet carries to the next turn" $G "$(stop_event "$c")"
 
@@ -247,6 +245,8 @@ EOF
 X
 echo 1 > "$R/tests/t.py"; echo 1 > "$R/docs/x.txt"; echo 1 > "$R/README.md"; echo 1 > "$R/src/d.txt"
 rgit add -A; rgit commit -qm base
+case_ ticket2 "$ok"; stopped "$c"; git_run "$c" 'git commit -m y' false "[main $(rgit rev-parse --short HEAD)] y"
+blocked "gate: a review covers one judged commit, not the whole session" "$(stop_event "$c" false "$R")"
 case_ judged "$armed"; git_run "$c" 'git commit -m feature'; review "$c"; stopped "$c"; judged="$c"
 fix() { # name; the files are already edited: commit them, then build the transcript with that fix commit
   rgit add -A; rgit commit -qm fix
