@@ -1,12 +1,12 @@
 # desustack
 
-`plugins/desustack/` ships skills, original Python 3 hooks (`hooks/*.py`), and one read-only agent. See `plugins/desustack/README.md` for the skill and hook catalog.
+`plugins/desustack/` ships skills, original Python 3 hooks under `hooks/*.py`, and one read-only agent. See `plugins/desustack/README.md` for the skill and hook catalog.
 
 ## Invariants
 
-- **Attribution and licenses.** Skills are adapted from `t3dotgg/tstack` and `pstack` (both MIT, see `NOTICE`). Keep the license files (`LICENSE-tstack`, `LICENSE-pstack`) and the `NOTICE` entry when adding or changing adapted skills.
-- **`grill-ui` editing notes.** `skills/grill-ui` adapts the page and server of `jasonku09/grill-with-ui` (MIT, `LICENSE-grill-with-ui`). Read `plugins/desustack/skills/grill-ui/NOTES.md` before editing it.
-- **Hook output contract.** Original hooks (`hooks/*.py`) read JSON on stdin and follow the Claude Code output contracts in `docs/agents/claude-hooks.md` (`PreToolUse`, `Stop`, and `UserPromptExpansion`).
+- **Attribution and licenses.** Skills are adapted from `t3dotgg/tstack` and `pstack`, both MIT licensed, see `NOTICE`. Keep `LICENSE-tstack`, `LICENSE-pstack`, and the `NOTICE` entry when adding or changing adapted skills.
+- **`grill-ui` editing notes.** `skills/grill-ui` adapts the page and server of `jasonku09/grill-with-ui`, MIT licensed under `LICENSE-grill-with-ui`. Read `plugins/desustack/skills/grill-ui/NOTES.md` before editing it.
+- **Hook output contract.** Original hooks in `hooks/*.py` read JSON on stdin and follow the Claude Code output contracts in `docs/agents/claude-hooks.md` for `PreToolUse`, `Stop`, and `UserPromptExpansion`.
 
 ## Gotchas
 
@@ -15,7 +15,7 @@
 
 ## Validation
 
-Run hook evals and `grill-ui` server and markdown tests before and after editing `hooks/` or `skills/grill-ui/` (needs `python3`, `jq`, and Node 20+):
+Run hook evals and `grill-ui` server and markdown tests before and after editing `hooks/` or `skills/grill-ui/`, using `python3`, `jq`, and Node 20 or newer:
 
 ```bash
 bash plugins/desustack/tests/run.sh
