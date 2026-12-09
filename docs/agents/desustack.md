@@ -2,11 +2,10 @@
 
 `plugins/desustack/` ships skills, original Python 3 hooks under `hooks/*.py`, and one read-only agent. See `plugins/desustack/README.md` for the skill and hook catalog.
 
-## Invariants
+## Before editing
 
-- **Attribution and licenses.** Skills are adapted from `t3dotgg/tstack` and `pstack`, both MIT licensed, see `NOTICE`. Keep `LICENSE-tstack`, `LICENSE-pstack`, and the `NOTICE` entry when adding or changing adapted skills.
-- **`grill-ui` editing notes.** `skills/grill-ui` adapts the page and server of `jasonku09/grill-with-ui`, MIT licensed under `LICENSE-grill-with-ui`. Read `plugins/desustack/skills/grill-ui/NOTES.md` before editing it.
-- **Hook output contract.** Original hooks in `hooks/*.py` read JSON on stdin and follow the Claude Code output contracts in `docs/agents/claude-hooks.md` for `PreToolUse`, `Stop`, and `UserPromptExpansion`.
+- Read `plugins/desustack/skills/grill-ui/NOTES.md` before editing `skills/grill-ui`.
+- Hooks in `hooks/*.py` read JSON on stdin and follow the output contracts in `docs/agents/claude-hooks.md`.
 
 ## Gotchas
 
@@ -20,3 +19,5 @@ Run hook evals and `grill-ui` server and markdown tests before and after editing
 ```bash
 bash plugins/desustack/tests/run.sh
 ```
+
+For a fast inner loop, pass a section filter: `run.sh hooks` (about 6s, skips `grill-ui`), `run.sh gate`, or `run.sh --list`. A filtered run prints `FILTERED ... not a full run`; run the unfiltered suite before a PR.

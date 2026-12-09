@@ -3,6 +3,42 @@
 # Each hook gets a JSON event on stdin; we check what it prints. HOME points at a temp dir.
 set -u
 
+SECTIONS=(hooks-write-guard bash-guard quiet-output premise-guard implement-review-gate mattpocock-plugin-fallback advisor-leak-audit skills-lint runner-cli grill-ui)
+SLOW=grill-ui # the one section the hooks alias leaves out
+
+targets() { printf '%s\n' "${SECTIONS[@]}" "hooks (alias: every section except $SLOW)"; }
+
+usage() {
+  cat <<U
+usage: run.sh [--list] [-h|--help] [filter ...]
+  no filter     run every section (the full suite: run it before a PR)
+  filter        substring of a section name; several filters are OR-matched
+  hooks         alias for every section except $SLOW (fast inner loop)
+targets:
+U
+  targets | sed 's/^/  /'
+}
+
+# Parse the arguments before any setup: --list, --help and bad input run no tests.
+filters=()
+for arg in "$@"; do
+  case "$arg" in
+    --list) targets; exit 0 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) printf 'unknown flag: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
+    '') printf 'empty filter\n' >&2; usage >&2; exit 2 ;;
+    *) filters+=("$arg") ;;
+  esac
+done
+want=" " # selected sections, space-separated (no associative array: macOS ships bash 3.2)
+for f in ${filters[@]+"${filters[@]}"}; do
+  hit=0
+  for s in "${SECTIONS[@]}"; do
+    if { [ "$f" = hooks ] && [ "$s" != "$SLOW" ]; } || { [ "$f" != hooks ] && [[ "$s" == *"$f"* ]]; }; then want="$want$s "; hit=1; fi
+  done
+  [ "$hit" -eq 1 ] || { printf 'no section matches: %s\n' "$f" >&2; usage >&2; exit 2; }
+done
+
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hooks" && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
@@ -56,6 +92,38 @@ contains() { # name, hook, event, text
   case "$out" in *"$4"*) check "$1" 0 "$out" ;; *) check "$1" 1 "$out" ;; esac
 }
 
+say() { printf '%s\n' "$2" >> "$1"; } # transcript line
+typed() { jq -nc --arg c "$2" '{type:"user",message:{content:$c}}' >> "$1"; }
+skill_call() { jq -nc --arg s "$2" '{type:"assistant",message:{content:[{type:"tool_use",name:"Skill",input:{skill:$s}}]}}' >> "$1"; }
+stopped() { jq -nc --arg e "${2:-}" '{type:"system",subtype:"stop_hook_summary",hookErrors:(if $e=="" then [] else [$e] end)}' >> "$1"; }
+implement() { skill_load "$1" "$HOME/.claude/skills/implement"; }
+review() { skill_load "$1" "$HOME/.claude/skills/code-review"; }
+git_run() { # file command [is_error]
+  jq -nc --arg c "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"c1",name:"Bash",input:{command:$c}}]}}' >> "$1"
+  jq -nc --argjson e "${3:-false}" --arg o "${4:-}" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"c1",is_error:$e,content:$o}]}}' >> "$1"
+}
+skill_load() { # file folder [isMeta]
+  jq -nc --arg c "Base directory for this skill: $2"$'\n\nbody' --argjson m "${3:-true}" \
+    '{type:"user",isMeta:$m,message:{content:[{type:"text",text:$c}]}}' >> "$1"
+}
+stop_event() { jq -nc --arg t "$1" --argjson a "${2:-false}" --arg w "${3:-}" '{hook_event_name:"Stop",transcript_path:$t,stop_hook_active:$a,cwd:$w}'; }
+case_() { c="$T/case-$1.jsonl"; : > "$c"; [ -n "${2:-}" ] && cat "$2" >> "$c"; } # sets $c, optionally copying a base
+blocked() { # name, event
+  local out
+  out="$(printf '%s' "$2" | run $G)"
+  case "$out" in *'"decision": "block"'*) check "$1" 0 "$out" ;; *) check "$1" 1 "$out" ;; esac
+}
+
+mkdir -p "$HOME/.agents/skills/implement" "$HOME/.agents/skills/code-review" "$HOME/.claude/skills"
+ln -s "$HOME/.agents/skills/implement" "$HOME/.claude/skills/implement"
+ln -s "$HOME/.agents/skills/code-review" "$HOME/.claude/skills/code-review"
+lock() { # source of implement, source of code-review
+  jq -nc --arg i "$1" --arg r "$2" '{skills:{implement:{source:$i},"code-review":{source:$r}}}' > "$HOME/.agents/.skill-lock.json"
+}
+m=mattpocock/skills
+lock $m $m
+
+sec_hooks_write_guard() {
 # --- hooks-write-guard
 G=hooks-write-guard.py
 deny  "write-guard: rm in hooks dir"          $G "$(bash_event 'rm ~/.claude/hooks/x.py')"
@@ -71,6 +139,9 @@ case "$out" in *'"permissionDecision": "deny"'*) check "write-guard: custom CLAU
 out="$(printf '%s' "$(bash_event 'rm /x/other/hooks/a.py')" | CLAUDE_CONFIG_DIR=/x/cfg run $G)"
 [ -z "$out" ] && check "write-guard: other dirs stay free with a custom config dir" 0 "" || check "write-guard: other dirs stay free with a custom config dir" 1 "$out"
 
+}
+
+sec_bash_guard() {
 # --- bash-guard
 G=bash-guard.py
 deny  "bash-guard: cd down"                   $G "$(bash_event 'cd /usr && ls')"
@@ -106,6 +177,9 @@ allow "bash-guard: heredoc body is text"           $G "$(bash_event "$hd_script"
 allow "bash-guard: heredoc, then a plain command"  $G "$(bash_event "$hd_script"$'\nls')"
 deny  "bash-guard: real cd after a heredoc"        $G "$(bash_event "$hd_script"$'\ncd /usr')"
 
+}
+
+sec_quiet_output() {
 # --- quiet-output
 G=quiet-output.py
 contains "quiet-output: wraps npm test"       $G "$(bash_event 'npm test')" '"updatedInput"'
@@ -121,6 +195,9 @@ if command -v make > /dev/null; then # run the rewritten command: exit code and 
   case "$out" in *'No such file'*) check "quiet-output: wrapped command shows the error" 0 "" ;; *) check "quiet-output: wrapped command shows the error" 1 "$out" ;; esac
 fi
 
+}
+
+sec_premise_guard() {
 # --- premise-guard
 G=premise-guard.py
 fail_event() { jq -nc --arg c "$1" '{tool_name:"Bash",session_id:"s1",hook_event_name:"PostToolUseFailure",tool_input:{command:$c}}'; }
@@ -153,39 +230,11 @@ for _ in 1 2 3; do # a gate word inside a commit message must not count as a gat
 done
 [ -z "$out" ] && check "premise-guard: a gate word inside quotes is not a gate" 0 "" || check "premise-guard: a gate word inside quotes is not a gate" 1 "$out"
 
+}
+
+sec_implement_review_gate() {
 # --- implement-review-gate
 G=implement-review-gate.py
-say() { printf '%s\n' "$2" >> "$1"; } # transcript line
-typed() { jq -nc --arg c "$2" '{type:"user",message:{content:$c}}' >> "$1"; }
-skill_call() { jq -nc --arg s "$2" '{type:"assistant",message:{content:[{type:"tool_use",name:"Skill",input:{skill:$s}}]}}' >> "$1"; }
-stopped() { jq -nc --arg e "${2:-}" '{type:"system",subtype:"stop_hook_summary",hookErrors:(if $e=="" then [] else [$e] end)}' >> "$1"; }
-implement() { skill_load "$1" "$HOME/.claude/skills/implement"; }
-review() { skill_load "$1" "$HOME/.claude/skills/code-review"; }
-git_run() { # file command [is_error]
-  jq -nc --arg c "$2" '{type:"assistant",message:{content:[{type:"tool_use",id:"c1",name:"Bash",input:{command:$c}}]}}' >> "$1"
-  jq -nc --argjson e "${3:-false}" --arg o "${4:-}" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:"c1",is_error:$e,content:$o}]}}' >> "$1"
-}
-skill_load() { # file folder [isMeta]
-  jq -nc --arg c "Base directory for this skill: $2"$'\n\nbody' --argjson m "${3:-true}" \
-    '{type:"user",isMeta:$m,message:{content:[{type:"text",text:$c}]}}' >> "$1"
-}
-stop_event() { jq -nc --arg t "$1" --argjson a "${2:-false}" --arg w "${3:-}" '{hook_event_name:"Stop",transcript_path:$t,stop_hook_active:$a,cwd:$w}'; }
-case_() { c="$T/case-$1.jsonl"; : > "$c"; [ -n "${2:-}" ] && cat "$2" >> "$c"; } # sets $c, optionally copying a base
-blocked() { # name, event
-  local out
-  out="$(printf '%s' "$2" | run $G)"
-  case "$out" in *'"decision": "block"'*) check "$1" 0 "$out" ;; *) check "$1" 1 "$out" ;; esac
-}
-
-mkdir -p "$HOME/.agents/skills/implement" "$HOME/.agents/skills/code-review" "$HOME/.claude/skills"
-ln -s "$HOME/.agents/skills/implement" "$HOME/.claude/skills/implement"
-ln -s "$HOME/.agents/skills/code-review" "$HOME/.claude/skills/code-review"
-lock() { # source of implement, source of code-review
-  jq -nc --arg i "$1" --arg r "$2" '{skills:{implement:{source:$i},"code-review":{source:$r}}}' > "$HOME/.agents/.skill-lock.json"
-}
-m=mattpocock/skills
-lock $m $m
-
 case_ armed; armed="$c"; implement "$c"
 allow   "gate: implement without a commit may stop"      $G "$(stop_event "$c")"
 case_ 'done' "$armed"; git_run "$c" 'git commit -m x'; done_="$c"
@@ -288,12 +337,12 @@ echo 3 > "$R/tests/t.py"; echo 3 > "$R/src/d.txt"; fix tests_and_unknown
 blocked "gate: tests plus an unknown file count as code"  "$(stop_event "$c" false "$R")"
 echo 4 > "$R/tests/t.py"; fix nonrepo
 allow   "gate: a git error fails open"                    $G "$(stop_event "$c" false "$T")"
-hashless() { # name, then the commit counts: the output has no `[branch sha]` line, as under rtk
-  case_ "hashless-$1" "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed, 1 insertion(+)"
+hashless() { # name, then the commit counts: the output has no `[branch sha]` line, as under `rtk git commit -q`
+  case_ "hashless-$1" "$judged"; git_run "$c" 'git commit -m fix' false "ok"
 }
 echo 6 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t; hashless tests
 allow   "gate: a hashless commit is judged by HEAD (tests only)" $G "$(stop_event "$c" false "$R")"
-git_run "$c" 'git commit -m fix2' false "ok 1 file changed, 1 insertion(+)"
+git_run "$c" 'git commit -m fix2' false "ok"
 blocked "gate: two hashless commits: the older one cannot be told apart, so code" "$(stop_event "$c" false "$R")"
 edit src/a.py 's/x + 2/x + 3/'; rgit add -A; rgit commit -qm code; codesha="$(rgit rev-parse --short HEAD)"; hashless code
 blocked "gate: a hashless commit is judged by HEAD (code)" "$(stop_event "$c" false "$R")"
@@ -315,7 +364,7 @@ blocked "gate: a mode change is code"                     "$(stop_event "$c" fal
 edit src/a.py '1s/python3/python2/'; fix shebang
 blocked "gate: a shebang change in .py is code"           "$(stop_event "$c" false "$R")"
 echo 7 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t7
-case_ hashless-sub "$judged"; d="${c%.jsonl}/subagents"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m fix' false "ok 1 file changed"
+case_ hashless-sub "$judged"; d="${c%.jsonl}/subagents"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m fix' false "ok"
 blocked "gate: a hashless subagent commit is code, HEAD says nothing of its worktree" "$(stop_event "$c" false "$R")"
 echo 5 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t
 case_ unreviewed "$armed"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
@@ -323,6 +372,12 @@ blocked "gate: a tests-only commit with no review blocks" "$(stop_event "$c" fal
 case_ lost "$armed"; git_run "$c" 'git commit -m feature'; review "$c"; stopped "$c"
 git_run "$c" 'git commit -m feature2' false "[main $codesha] x"; stopped "$c"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
 blocked "gate: a commit left unreviewed by a judged Stop is not covered by an older review" "$(stop_event "$c" false "$R")"
+# real `rtk 1.3.0 git commit` prints `ok <sha>`; the hash is there, so HEAD is never consulted
+rtk_commit() { rgit add -A; rgit commit -qm rtk; git_run "$c" 'rtk git commit -m rtk' false "ok $(rgit rev-parse --short HEAD)"; }
+case_ rtk-exempt "$judged"; echo 20 > "$R/tests/t.py"; rtk_commit; echo 20 > "$R/docs/x.txt"; rtk_commit
+allow   "gate: two exempt commits under rtk (ok <sha>) after a review pass" $G "$(stop_event "$c" false "$R")"
+case_ rtk-code "$judged"; echo 20 > "$R/tests/t.py"; rtk_commit; edit src/a.py 's/x + 3/x + 4/'; rtk_commit
+blocked "gate: an unreviewed code commit under rtk (ok <sha>) blocks" "$(stop_event "$c" false "$R")"
 
 # subagents write their own transcript next to the session's
 case_ sub "$armed"; main="$c"; d="${c%.jsonl}/subagents/workflows"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m x'
@@ -408,9 +463,9 @@ mkdir -p "$T/state/skills"; mv "$HOME/.agents/.skill-lock.json" "$T/state/skills
 out="$(printf '%s' "$(stop_event "$done_")" | XDG_STATE_HOME="$T/state" run $G)"
 case "$out" in *'"decision": "block"'*) check "gate: lock found under XDG_STATE_HOME" 0 "" ;; *) check "gate: lock found under XDG_STATE_HOME" 1 "$out" ;; esac
 allow   "gate: no lock, personal implement does not arm" $G "$(stop_event "$done_")"
-printf '%s\n' '{"type":"user","message":{"content":"hello"}}' > "$T/none.jsonl"
-none="$T/none.jsonl"
+}
 
+sec_mattpocock_plugin_fallback() {
 # --- the mattpocock-skills plugin as a fallback
 F=mattpocock-plugin-fallback.py
 lock $m $m
@@ -475,6 +530,7 @@ allow    "fallback: a disabled plugin gets no redirect"             $F "$(skill_
 rm "$HOME/.claude/settings.json"
 contains "fallback: a crash still tells the user"                   $F 'not json' 'could not check'
 
+G=implement-review-gate.py
 # the gate with the plugin
 plug() { skill_load "$1" "$P/skills/eng/$2"; }
 case_ pimpl; plug "$c" implement; git_run "$c" 'git commit -m x'; pimpl="$c"
@@ -499,8 +555,13 @@ plugin_installed
 case_ oldmark; typed "$c" $'x\nREVIEW-GATE: mattpocock-skills:code-review\n'; git_run "$c" 'git commit -m x'
 blocked "gate: the old brief marker still arms it"                 "$(stop_event "$c")"
 
+}
+
+sec_advisor_leak_audit() {
 # --- advisor-leak-audit
 G=advisor-leak-audit.py
+printf '%s\n' '{"type":"user","message":{"content":"hello"}}' > "$T/none.jsonl"
+none="$T/none.jsonl"
 sub="$T/sub.jsonl"
 printf '%s\n' '{"content":[{"type":"advisor_tool_result"}]}' > "$sub"
 event="$(jq -nc --arg p "$sub" '{agent_transcript_path:$p,agent_type:"Explore",agent_id:"a1"}')"
@@ -514,6 +575,9 @@ printf '%s' "$event" | python3 "$H/$G" > /dev/null
 log_lines="$(wc -l < "$HOME/.claude/advisor-leaks.log")"
 [ "$log_lines" -le 1001 ] && check "advisor-audit: trims a big log" 0 "" || check "advisor-audit: trims a big log" 1 "$log_lines lines"
 
+}
+
+sec_skills_lint() {
 # --- skills lint: the checks that would have caught the router and rename bugs
 SK="$(cd "$H/../skills" && pwd)"
 
@@ -542,8 +606,36 @@ for p in $(grep -E '^(\||Always on)' "$SK/principles/SKILL.md" | grep -oE '`prin
 done
 [ -z "$bad" ] && check "skills: the router points only at skills the model can load" 0 "" || check "skills: the router points only at skills the model can load" 1 "$bad"
 
+}
+
+# --- runner-cli: the argument contract of this script (bad input must fail, not run nothing)
+sec_runner_cli() {
+  local self="${BASH_SOURCE[0]}" rc
+  for bad in nope '' -gate; do
+    bash "$self" "$bad" > /dev/null 2>&1; rc=$?
+    [ "$rc" -eq 2 ] && check "runner-cli: '$bad' exits 2" 0 "" || check "runner-cli: '$bad' exits 2" 1 "rc=$rc"
+  done
+  out="$(bash "$self" --list 2>&1)"; rc=$?
+  { [ "$rc" -eq 0 ] && [[ "$out" == *grill-ui* ]] && [[ "$out" == *alias* ]]; } && check "runner-cli: --list exits 0 and names the targets" 0 "" || check "runner-cli: --list exits 0 and names the targets" 1 "rc=$rc $out"
+}
+
+sec_grill_ui() {
 # --- grill-ui: server and markdown tests (needs node 20+)
 if out="$(node --test "$H"/../tests/grill-ui/*.test.mjs 2>&1)"; then check "grill-ui: node tests" 0 ""; else printf '%s\n' "$out" | tail -n 80; check "grill-ui: node tests" 1 "see output above"; fi
 
-printf '%d passed, %d failed\n' "$pass" "$fail"
+}
+
+ran=()
+for s in "${SECTIONS[@]}"; do
+  if [ "${#filters[@]}" -eq 0 ] || [[ "$want" == *" $s "* ]]; then
+    ran+=("$s")
+    "sec_${s//-/_}"
+  fi
+done
+
+if [ "${#filters[@]}" -eq 0 ]; then
+  printf '%d passed, %d failed\n' "$pass" "$fail"
+else
+  printf 'FILTERED (%s): %d passed, %d failed — not a full run\n' "$(IFS=,; echo "${ran[*]}")" "$pass" "$fail"
+fi
 [ "$fail" -eq 0 ]

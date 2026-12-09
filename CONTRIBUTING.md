@@ -11,10 +11,11 @@ bash plugins/desustack/tests/run.sh
 bash scripts/static-check.sh
 ```
 
-The second line is the `desustack` hook evals; it needs `python3` and `jq`. The third is the static
-check (`py_compile` on `.py`, `node --check` on `.js`/`.mjs`, `shellcheck --severity=warning` on shell
-scripts); it needs `python3`, `node` and `shellcheck`. None needs `agy` or network access (~1s each).
-CI runs all three on every PR — a red build means the PR isn't mergeable as-is.
+The second line is the `desustack` hook evals and `grill-ui` tests; it needs `python3`, `jq` and Node 20+
+(about 25s). The `shunt-agy` run takes about 1s. The third is the static check (`py_compile` on `.py`,
+`node --check` on `.js`/`.mjs`, `shellcheck --severity=warning` on shell scripts); it needs `python3`,
+`node` and `shellcheck`. None needs `agy` or network access. CI runs all three on every PR — a red build
+means the PR isn't mergeable as-is.
 
 If you have an authenticated `agy` CLI and want to sanity-check real token savings:
 
@@ -39,17 +40,4 @@ the scope of what was reused actually changes.
 
 ## Style
 
-- Bash, not Python/Node, for hooks and scripts — keeps the plugin dependency-free beyond
-  `jq` and `agy`. This rule is for `shunt-agy`. The `desustack` hooks are Python 3 and need only
-  `python3` on the PATH; `unifi` is Node. A new plugin may pick its own language, and its README
-  must say what it requires.
-- No speculative configuration knobs. If you're adding an env var, it should solve a
-  problem that exists today, not one that might exist for a model nobody's using yet
-  (see [`docs/agents/shunt-agy.md`](docs/agents/shunt-agy.md) for the reasoning behind
-  the knobs that already exist).
-- Tests that start a process fail within a bounded time (a ready-line timeout that stops
-  the child), so a crashed child fails the test instead of hanging the run.
-- Every assertion can fail: no condition that holds for any value (`a || b || c` covering
-  all cases), and no skip that hides the case the test names.
-- A test does not release a resource (a port, a file) and expect to get the same one back:
-  another process can take it in between. Hold it until the assertion is done.
+See [`CODING_STANDARDS.md`](CODING_STANDARDS.md).

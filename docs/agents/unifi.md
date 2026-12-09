@@ -2,12 +2,7 @@
 
 `plugins/unifi/` ships a single-file, zero-dependency Node.js MCP server at `mcp/server.js` and a skill. See `plugins/unifi/README.md` for API modes, tool lists, and Proxmox test-VM setup.
 
-## Invariants
-
-- **Read tools.** Keep read tools GET-only, except `unifi_system_log` and `unifi_stats_query`, which are query-only POST requests with fixed body shapes built from checked values.
-- **Private API allowlist.** `unifi_legacy_get` is local-mode only, masked, and limited to the `LEGACY_GET` allowlist. Never add settings, commands, or `rest/*` endpoints there because they carry secrets or perform writes.
-- **Write safety flow.** Write tools exist only when `UNIFI_ENABLE_WRITES=true`, and every write goes through a plan tool followed by `unifi_apply_change`. That apply step checks a one-use code, the exact confirmation phrase, that the resource is unchanged since the plan, and that the change is logged before applying. Keep `_meta["anthropic/requiresUserInteraction"]` on `unifi_apply_change` so Claude Code always prompts the user. Never weaken this flow or add a write path that skips it.
-- **Generic planner.** `unifi_plan_change` accepts only method and path pairs listed in `CHANGE_ROUTES`, derived from the API spec. Add new write operations to `CHANGE_ROUTES`, never around `unifi_apply_change`.
+Write-safety flow, read-only and allowlist rules: `CODING_STANDARDS.md`, section `unifi`. Read it before editing `mcp/server.js`.
 
 ## E2E boundaries and gotchas
 
