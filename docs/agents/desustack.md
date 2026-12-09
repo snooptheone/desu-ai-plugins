@@ -20,3 +20,5 @@ Run hook evals and `grill-ui` server and markdown tests before and after editing
 ```bash
 bash plugins/desustack/tests/run.sh
 ```
+
+For a fast inner loop, pass a section filter: `run.sh hooks` (about 6s, skips `grill-ui`), `run.sh gate`, or `run.sh --list`. A filtered run prints `FILTERED ... not a full run`; run the unfiltered suite before a PR.
