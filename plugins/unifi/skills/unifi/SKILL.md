@@ -70,6 +70,19 @@ item of the same kind as a template, or read the schema at
 Client actions are only `AUTHORIZE_GUEST_ACCESS` / `UNAUTHORIZE_GUEST_ACCESS`, device `RESTART`, port
 `POWER_CYCLE`. Deletes cannot be undone: say so, and for a network read the `references` in the plan.
 
+Firewall policies, as of Network app 11.1.61:
+- `PATCH` accepts only `loggingEnabled` and `reportFlowEnabled`. A rename needs `PUT`.
+- Before a `PUT`, also strip `index` from the `GET` body (besides `id` and `metadata`).
+- Order is readable with `unifi_get` on
+  `/sites/<site>/firewall/policies/ordering?sourceFirewallZoneId=...&destinationFirewallZoneId=...`.
+  A `PUT` without `index` kept the position in the tested cases (one policy in the pair; four pairs with a
+  disabled policy before it).
+- Rename recipe: read the ordering, read the policy, `PUT` without `id`, `metadata` and `index`, read the
+  ordering again and compare.
+- Do not project nested filters away (for example `ipProtocolScope.protocolFilter`, via `fields`) when reading
+  a policy to describe or edit it: it can invert the meaning. An ICMPv6-only rule was once reported as
+  "allows all IPv6".
+
 Every change takes these steps, and you may not skip or merge them:
 1. Call the plan tool. It changes nothing and returns a `summary`, an `approvalCode` (valid 5 minutes,
    one use) and a `confirmation` phrase.
