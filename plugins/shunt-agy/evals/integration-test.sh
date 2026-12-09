@@ -80,7 +80,7 @@ echo "Integration (real claude CLI)"
 cat "$LOGS"/*.jsonl | grep -q "validation failed"; check "no hook schema validation errors" $((! $?))
 [ "$(hook_decisions "$LOGS/big.jsonl")" = "deny" ]; rc=$?; check "large Read: hook event records permissionDecision=deny" "$rc"
 [ -z "$(hook_decisions "$LOGS/small.jsonl")" ]; rc=$?; check "small Read: hook event is silent (allow)" "$rc"
-[ -z "$(hook_decisions "$LOGS/image.jsonl")" ]; check "binary Read: hook event is silent (allow)" $?
+[ -z "$(hook_decisions "$LOGS/image.jsonl")" ]; rc=$?; check "binary Read: hook event is silent (allow)" "$rc"
 echo "$big_res" | grep -q "File is 400 lines"; check "large Read: model receives the deny reason" $?
 echo "$big_res" | grep -q "399.399"; check "large Read: file content is not returned" $((! $?))
 echo "$small_res" | grep -q "10.10"; check "small Read: real file content is returned" $?
