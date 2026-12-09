@@ -35,6 +35,7 @@ while IFS= read -r -d '' f; do
     *.sh) shell_files+=("$f") ;;
     *) # extensionless file with an sh/bash shebang
       case "${f##*/}" in *.*) continue ;; esac
+      # Accepts #!/bin/bash, #!/usr/bin/env sh, #! /bin/bash -e (CR stripped). Not env -S or zsh/dash.
       head -n1 "$f" | tr -d '\r' | grep -Eq '^#!.*([/ ](ba)?sh)( |$)' && shell_files+=("$f") ;;
   esac
 done < <(find "${roots[@]}" -type f "${skip[@]}" -print0)
