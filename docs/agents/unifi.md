@@ -2,6 +2,8 @@
 
 `plugins/unifi/` ships a single-file, zero-dependency Node.js MCP server at `mcp/server.js` and a skill. See `plugins/unifi/README.md` for API modes, tool lists, and Proxmox test-VM setup.
 
+Write-safety flow, read-only and allowlist rules: `CODING_STANDARDS.md`, section `unifi`. Read it before editing `mcp/server.js`.
+
 ## E2E boundaries and gotchas
 
 - **Agent-only command.** Run only `bash plugins/unifi/tests/e2e/selftest.sh` as an agent. It uses fake `ssh`, `curl`, and `docker` with no VM.

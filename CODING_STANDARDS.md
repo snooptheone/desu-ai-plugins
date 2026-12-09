@@ -29,7 +29,7 @@ Review judgement calls that linters and CI cannot check. Implementation navigati
 - Output matches the contract in `docs/agents/claude-hooks.md` for the hook event. A shape Claude Code rejects is a bug.
 - Every hook fails open on an unexpected error. A guard that blocks on its own crash stops unrelated work.
 - Flow and write guards (`hooks-write-guard.py`, `implement-review-gate.py`, `mattpocock-plugin-fallback.py`) emit a `systemMessage` saying the guard is off when they fail open.
-- A high-frequency guard (`bash-guard.py`) may fail open silently, since a warning would repeat on every command.
+- A high-frequency guard (`bash-guard.py`) may fail open silently, since a warning would repeat on every command. A new hook follows the same split: a guard that runs once per flow or write warns, one that runs on every command may stay silent.
 
 ## Per plugin
 
@@ -38,7 +38,7 @@ Review judgement calls that linters and CI cannot check. Implementation navigati
 - Read tools stay read-only: GET only, except the two query `POST`s (`unifi_system_log`, `unifi_stats_query`) with fixed body shapes.
 - `unifi_legacy_get` stays local-mode only, masked and limited to the `LEGACY_GET` allowlist. No settings, commands or `rest/*` endpoints.
 - Write tools exist only when `UNIFI_ENABLE_WRITES=true`, and every operation is listed in `CHANGE_ROUTES`.
-- Every write goes through `unifi_plan_change` then `unifi_apply_change`. Apply keeps its one-use code, exact confirmation phrase, unchanged-since-plan check and log-before-apply, and keeps `_meta["anthropic/requiresUserInteraction"]`. No write path skips it.
+- Every write goes through `unifi_plan_change` then `unifi_apply_change`. Apply keeps all its checks (see `plugins/unifi/README.md`) and `_meta["anthropic/requiresUserInteraction"]`. No write path skips it.
 
 ### `shunt-agy`
 
