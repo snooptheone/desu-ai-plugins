@@ -27,6 +27,7 @@ case "$cmd" in
     [ -n "$host" ] || host=$(discover_ip) || host=
     [[ $host =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || die "give the VM address as the third argument (it could not be found)"
     # a device already known to the controller is refused (HTTP 400) until it is forgotten in the app
+    # shellcheck disable=SC2154 # rc is assigned when the trap runs
     trap 'rc=$?; [ "$rc" -eq 0 ] || emu_stop_fleet' EXIT   # a failure half-way leaves nothing behind
     emu_start_fleet "$host" "$PREFIX" "$models"
     trap - EXIT

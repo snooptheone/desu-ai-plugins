@@ -1,6 +1,5 @@
 #!/bin/bash
 # Shared by pve-vm and run.sh. Source it; do not run it.
-E2E_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 die() { echo "error: $*" >&2; exit "${DIE_CODE:-1}"; }
 log() { echo "[e2e] $*" >&2; }
@@ -116,6 +115,7 @@ wait_endpoint() {
       for t in "${targets[@]}"; do
         code=$(probe_code "$t")
         last="$t answered HTTP $code"
+        # shellcheck disable=SC2034 # ENDPOINT is read by run.sh, which sources this file
         [ "$code" = 200 ] && { ENDPOINT="$t"; return 0; }
       done
     fi

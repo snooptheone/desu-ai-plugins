@@ -27,6 +27,9 @@ jobs:
       - name: desustack hook evals
         run: bash plugins/desustack/tests/run.sh
 
+      - name: Static checks (py_compile, node --check, shellcheck)
+        run: bash scripts/static-check.sh
+
   marketplace:
     runs-on: ubuntu-latest
     steps:

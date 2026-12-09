@@ -8,6 +8,7 @@
 # Delegate file reading to the agy worker model.
 # Usage: bulk-read --question "what does this do?" --paths file1.ts file2.ts
 
+# shellcheck disable=SC2154 # message_file/answer_file are assigned by shunt_tmpfile (printf -v)
 . "$(cd "$(dirname "$0")" && pwd)/lib/worker.sh"
 
 question=""

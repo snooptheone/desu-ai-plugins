@@ -6,7 +6,7 @@
 # Needs a working, authenticated `agy` on PATH. Takes 10-30s per scenario.
 
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 
 PLUGIN_ROOT="$(cd .. && pwd)"
 BULK_READ="$PLUGIN_ROOT/scripts/bulk-read"

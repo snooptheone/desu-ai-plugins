@@ -8,10 +8,13 @@ compatibility, or portability to other worker models).
 ```bash
 bash plugins/shunt-agy/evals/run.sh
 bash plugins/desustack/tests/run.sh
+bash scripts/static-check.sh
 ```
 
-The second line is the `desustack` hook evals; it needs `python3` and `jq`. Neither run needs `agy` or
-network access (~1s each). CI runs both on every PR — a red build means the PR isn't mergeable as-is.
+The second line is the `desustack` hook evals; it needs `python3` and `jq`. The third is the static
+check (`py_compile` on `.py`, `node --check` on `.js`/`.mjs`, `shellcheck --severity=warning` on shell
+scripts); it needs `python3`, `node` and `shellcheck`. None needs `agy` or network access (~1s each).
+CI runs all three on every PR — a red build means the PR isn't mergeable as-is.
 
 If you have an authenticated `agy` CLI and want to sanity-check real token savings:
 
