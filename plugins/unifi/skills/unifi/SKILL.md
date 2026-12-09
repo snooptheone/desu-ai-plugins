@@ -73,7 +73,8 @@ Client actions are only `AUTHORIZE_GUEST_ACCESS` / `UNAUTHORIZE_GUEST_ACCESS`, d
 Firewall policies, as of Network app 11.1.61:
 - `PATCH` accepts only `loggingEnabled` and `reportFlowEnabled`. A rename needs `PUT`.
 - Before a `PUT`, also strip `index` from the `GET` body (besides `id` and `metadata`).
-- Order is readable with `unifi_get` on `/sites/<site>/firewall/policies/ordering?sourceFirewallZoneId=...&destinationFirewallZoneId=...`.
+- Order is readable with `unifi_get` on
+  `/sites/<site>/firewall/policies/ordering?sourceFirewallZoneId=...&destinationFirewallZoneId=...`.
   A `PUT` without `index` kept the position in the tested cases (one policy in the pair; four pairs with a
   disabled policy before it).
 - Rename recipe: read the ordering, read the policy, `PUT` without the read-only keys, read the
