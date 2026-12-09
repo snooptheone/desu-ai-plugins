@@ -36,17 +36,4 @@ the scope of what was reused actually changes.
 
 ## Style
 
-- Bash, not Python/Node, for hooks and scripts — keeps the plugin dependency-free beyond
-  `jq` and `agy`. This rule is for `shunt-agy`. The `desustack` hooks are Python 3 and need only
-  `python3` on the PATH; `unifi` is Node. A new plugin may pick its own language, and its README
-  must say what it requires.
-- No speculative configuration knobs. If you're adding an env var, it should solve a
-  problem that exists today, not one that might exist for a model nobody's using yet
-  (see [`docs/agents/shunt-agy.md`](docs/agents/shunt-agy.md) for the reasoning behind
-  the knobs that already exist).
-- Tests that start a process fail within a bounded time (a ready-line timeout that stops
-  the child), so a crashed child fails the test instead of hanging the run.
-- Every assertion can fail: no condition that holds for any value (`a || b || c` covering
-  all cases), and no skip that hides the case the test names.
-- A test does not release a resource (a port, a file) and expect to get the same one back:
-  another process can take it in between. Hold it until the assertion is done.
+See [`CODING_STANDARDS.md`](CODING_STANDARDS.md).
