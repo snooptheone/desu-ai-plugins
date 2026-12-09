@@ -496,7 +496,7 @@ async function planUpdateTrafficList(a) {
   });
 }
 
-// ── Every other change of the API (spec 11.1.61), through the same plan -> apply flow ──
+// ── Every other change of the API (spec: see body-rules.json), through the same plan -> apply flow ──
 // Only these method + path pairs can be planned; anything else is refused before any request.
 const ID = '[^/]+';
 const SITE = `sites/${ID}`;

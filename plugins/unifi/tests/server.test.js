@@ -9,6 +9,7 @@ const https = require('node:https');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawn, execFileSync } = require('node:child_process');
+const { CHANGE_ROUTES } = require('../mcp/server.js');
 
 const SERVER = path.join(__dirname, '..', 'mcp', 'server.js');
 const CP = '/v1/connector/consoles/C1/proxy/network/integration/v1';
@@ -668,7 +669,24 @@ test('plan_change: a PUT or POST that misses a required property is refused, and
   assert.equal(log.length, 0);
 }));
 
-test('plan_change: every body route of CHANGE_ROUTES has rules, and read-only keys are refused with the discriminated variant in mind', () => withServer(WRITE_ENV(), async ({ call, state }) => {
+// One concrete path per alternative of every non-DELETE CHANGE_ROUTES entry, so a new route is swept without editing a list.
+function sampleRoutes() {
+  const expand = (src) => {
+    const m = /\(\?:([^()]*)\)/.exec(src);
+    return m ? m[1].split('|').flatMap((alt) => expand(src.replace(m[0], alt))) : [src];
+  };
+  return CHANGE_ROUTES.filter(([method]) => method !== 'DELETE')
+    .flatMap(([method, re]) => expand(re.replace('(?!ordering$)', '')).map((p) => [method, p.replaceAll('[^/]+', 'X')]));
+}
+
+test('plan_change: every body route of CHANGE_ROUTES has rules', () => withServer(WRITE_ENV(), async ({ call }) => {
+  const routes = sampleRoutes();
+  assert.ok(routes.length >= 13, `only ${routes.length} sample routes`);
+  // a body the table cannot judge is refused for its keys, never for a missing table
+  for (const [method, path] of routes) assert.doesNotMatch(text(await call('unifi_plan_change', { method, path, body: { zzz: 1 } })), /No body rules/, `${method} ${path}`);
+}));
+
+test('plan_change: read-only and variant-only keys are refused on every kind of resource', () => withServer(WRITE_ENV(), async ({ call, state }) => {
   const bad = [
     ['PUT', 'sites/S1/networks/N1', { ...GUEST, id: 'N1' }], ['PUT', 'sites/S1/networks/N1', { ...GUEST, default: true }],
     ['PUT', 'sites/S1/networks/N1', { ...GUEST, zoneId: 'Z1' }], // GATEWAY-only key on an UNMANAGED network
@@ -678,13 +696,6 @@ test('plan_change: every body route of CHANGE_ROUTES has rules, and read-only ke
     ['PUT', 'sites/S1/acl-rules/ordering', { orderedFirewallPolicyIds: [] }], ['PUT', 'sites/S1/firewall/zones/Z1', { name: 'z' }],
     ['PUT', 'sites/S1/traffic-matching-lists/L1', { name: 'x', type: 'PORTS' }],
   ];
-  // every body route of CHANGE_ROUTES has rules: a body the table cannot judge is refused for its keys, never for a missing table
-  const routes = [
-    ['POST', 'sites/S1/networks'], ['POST', 'sites/S1/devices'], ['POST', 'sites/S1/hotspot/vouchers'], ['PUT', 'sites/S1/wifi/broadcasts/W1'], ['PATCH', 'sites/S1/firewall/policies/P1'],
-    ['PUT', 'sites/S1/acl-rules/ordering'], ['PUT', 'sites/S1/firewall/policies/ordering'], ['POST', 'sites/S1/clients/C1/actions'], ['POST', 'sites/S1/devices/D1/actions'],
-    ['POST', 'sites/S1/devices/D1/interfaces/ports/1/actions'], ['POST', 'sites/S1/dns/policies'], ['POST', 'sites/S1/traffic-matching-lists'], ['POST', 'sites/S1/firewall/zones'],
-  ];
-  for (const [method, path] of routes) assert.doesNotMatch(text(await call('unifi_plan_change', { method, path, body: { zzz: 1 } })), /No body rules/, `${method} ${path}`);
   for (const [method, path, body] of bad) assert.equal((await call('unifi_plan_change', { method, path, body })).isError, true, `${method} ${path} ${JSON.stringify(body)}`);
   assert.deepEqual(state.writes, []);
 }));
