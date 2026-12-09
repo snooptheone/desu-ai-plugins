@@ -143,12 +143,13 @@ def _reads_commit(command, commenters):
 
 
 def sha_of(result):
-    """Abbreviated hash from `git commit` output (`[main abc1234] msg`), else None."""
+    """Abbreviated hash from `git commit` output (`[main abc1234] msg`) or `rtk git commit` output
+    (`ok abc1234`), else None. `rtk git commit -q` prints a bare `ok`: genuinely hashless."""
     content = result.get("content")
     if not isinstance(content, str):
         content = "".join(b.get("text", "") for b in content or [] if isinstance(b, dict))
-    m = re.search(r"^\[[^\]\n]* ([0-9a-f]{7,40})\]", content, re.M)
-    return m and m.group(1)
+    m = re.search(r"^\[[^\]\n]* ([0-9a-f]{7,40})\]|^ok ([0-9a-f]{7,40})\b", content, re.M)
+    return m and (m.group(1) or m.group(2))
 
 
 def git(cwd, *args):
