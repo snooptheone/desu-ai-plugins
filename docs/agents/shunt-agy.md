@@ -2,11 +2,10 @@
 
 `plugins/shunt-agy/` ships hooks, worker scripts, skills, and evals. See `plugins/shunt-agy/README.md` for user-facing behavior and environment variables.
 
-## Invariants
+## Before editing
 
-- **Prerequisites.** Keep `shunt-agy` working with only `jq` and an authenticated `agy` CLI, with zero dependency on Spotify-internal tooling. Portability outside Spotify's internal platform is why this fork exists instead of using `shunt` directly.
-- **Attribution.** Read `NOTICE` before editing `plugins/shunt-agy/hooks/` or `plugins/shunt-agy/scripts/`. `hooks/check-file-size`, `hooks/check-bash-read`, `scripts/bulk-read`, and `scripts/code-write` are adapted from Spotify's Apache-2.0 `shunt` plugin. Keep their source header comments and update `NOTICE` if the scope of reused code changes.
-- **Hook output contract.** Follow the `PreToolUse` stdout contract in `docs/agents/claude-hooks.md`.
+- Read `NOTICE` before editing `plugins/shunt-agy/hooks/` or `plugins/shunt-agy/scripts/`. `hooks/check-file-size`, `hooks/check-bash-read`, `scripts/bulk-read` and `scripts/code-write` are adapted from Spotify's `shunt`.
+- Follow the `PreToolUse` stdout contract in `docs/agents/claude-hooks.md`.
 
 ## Gotchas
 

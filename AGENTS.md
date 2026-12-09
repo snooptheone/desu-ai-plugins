@@ -4,8 +4,6 @@ Marketplace repository for Claude Code plugins: `shunt-agy`, `unifi`, and `desus
 
 ## Repo-wide invariants
 
-- Keep source attribution headers when copying or closely mirroring third-party files, and update `NOTICE` whenever the scope of reused code changes.
-- Keep docs and plugin metadata such as `description`, `author`, and `homepage` free of any implied Spotify or Google endorsement. This is an independent, unaffiliated project.
 - Never read or print `~/.config/desu-ai-plugins/unifi-vm.env` or run real-VM UniFi e2e scripts directly. Run only `bash plugins/unifi/tests/e2e/selftest.sh` and hand real-VM commands to the user.
 
 ## Plugin docs
