@@ -1,0 +1,961 @@
+{
+ "specVersion": "11.1.61",
+ "rules": {
+  "PATCH sites/{}/firewall/policies/{}": {
+   "allowed": [
+    "loggingEnabled",
+    "reportFlowEnabled"
+   ],
+   "required": [],
+   "readOnly": {
+    "id": null,
+    "index": "PUT sites/{siteId}/firewall/policies/ordering",
+    "metadata": null
+   }
+  },
+  "POST sites/{}/acl-rules": {
+   "discriminator": "type",
+   "variants": {
+    "IPV4": {
+     "allowed": [
+      "action",
+      "description",
+      "destinationFilter",
+      "enabled",
+      "enforcingDeviceFilter",
+      "index",
+      "name",
+      "protocolFilter",
+      "sourceFilter",
+      "type"
+     ],
+     "required": [
+      "action",
+      "enabled",
+      "name",
+      "type"
+     ]
+    },
+    "MAC": {
+     "allowed": [
+      "action",
+      "description",
+      "destinationFilter",
+      "enabled",
+      "enforcingDeviceFilter",
+      "index",
+      "name",
+      "networkIdFilter",
+      "sourceFilter",
+      "type"
+     ],
+     "required": [
+      "action",
+      "enabled",
+      "name",
+      "networkIdFilter",
+      "type"
+     ]
+    }
+   },
+   "readOnly": {
+    "id": null,
+    "metadata": null
+   }
+  },
+  "POST sites/{}/clients/{}/actions": {
+   "discriminator": "action",
+   "variants": {
+    "AUTHORIZE_GUEST_ACCESS": {
+     "allowed": [
+      "action",
+      "dataUsageLimitMBytes",
+      "rxRateLimitKbps",
+      "timeLimitMinutes",
+      "txRateLimitKbps"
+     ],
+     "required": [
+      "action"
+     ]
+    },
+    "UNAUTHORIZE_GUEST_ACCESS": {
+     "allowed": [
+      "action"
+     ],
+     "required": [
+      "action"
+     ]
+    }
+   }
+  },
+  "POST sites/{}/devices": {
+   "allowed": [
+    "ignoreDeviceLimit",
+    "macAddress"
+   ],
+   "required": [
+    "ignoreDeviceLimit",
+    "macAddress"
+   ]
+  },
+  "POST sites/{}/devices/{}/actions": {
+   "discriminator": "action",
+   "variants": {
+    "RESTART": {
+     "allowed": [
+      "action"
+     ],
+     "required": [
+      "action"
+     ]
+    }
+   }
+  },
+  "POST sites/{}/devices/{}/interfaces/ports/{}/actions": {
+   "discriminator": "action",
+   "variants": {
+    "POWER_CYCLE": {
+     "allowed": [
+      "action"
+     ],
+     "required": [
+      "action"
+     ]
+    }
+   }
+  },
+  "POST sites/{}/dns/policies": {
+   "discriminator": "type",
+   "variants": {
+    "AAAA_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "ipv6Address",
+      "ttlSeconds",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "ipv6Address",
+      "ttlSeconds",
+      "type"
+     ]
+    },
+    "A_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "ipv4Address",
+      "ttlSeconds",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "ipv4Address",
+      "ttlSeconds",
+      "type"
+     ]
+    },
+    "CNAME_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "targetDomain",
+      "ttlSeconds",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "targetDomain",
+      "ttlSeconds",
+      "type"
+     ]
+    },
+    "FORWARD_DOMAIN": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "ipAddress",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "ipAddress",
+      "type"
+     ]
+    },
+    "MX_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "mailServerDomain",
+      "priority",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "mailServerDomain",
+      "priority",
+      "type"
+     ]
+    },
+    "SRV_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "port",
+      "priority",
+      "protocol",
+      "serverDomain",
+      "service",
+      "type",
+      "weight"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "port",
+      "priority",
+      "protocol",
+      "serverDomain",
+      "service",
+      "type",
+      "weight"
+     ]
+    },
+    "TXT_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "text",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "text",
+      "type"
+     ]
+    }
+   },
+   "readOnly": {
+    "id": null,
+    "metadata": null
+   }
+  },
+  "POST sites/{}/firewall/policies": {
+   "allowed": [
+    "action",
+    "connectionStateFilter",
+    "description",
+    "destination",
+    "enabled",
+    "ipProtocolScope",
+    "ipsecFilter",
+    "loggingEnabled",
+    "name",
+    "reportFlowEnabled",
+    "schedule",
+    "source"
+   ],
+   "required": [
+    "action",
+    "destination",
+    "enabled",
+    "ipProtocolScope",
+    "loggingEnabled",
+    "name",
+    "source"
+   ],
+   "readOnly": {
+    "id": null,
+    "index": "PUT sites/{siteId}/firewall/policies/ordering",
+    "metadata": null
+   }
+  },
+  "POST sites/{}/firewall/zones": {
+   "allowed": [
+    "name",
+    "networkIds"
+   ],
+   "required": [
+    "name",
+    "networkIds"
+   ],
+   "readOnly": {
+    "id": null,
+    "metadata": null
+   }
+  },
+  "POST sites/{}/hotspot/vouchers": {
+   "allowed": [
+    "authorizedGuestLimit",
+    "count",
+    "dataUsageLimitMBytes",
+    "name",
+    "rxRateLimitKbps",
+    "timeLimitMinutes",
+    "txRateLimitKbps"
+   ],
+   "required": [
+    "name",
+    "timeLimitMinutes"
+   ]
+  },
+  "POST sites/{}/networks": {
+   "discriminator": "management",
+   "variants": {
+    "GATEWAY": {
+     "allowed": [
+      "cellularBackupEnabled",
+      "dhcpGuarding",
+      "enabled",
+      "internetAccessEnabled",
+      "ipv4Configuration",
+      "ipv6Configuration",
+      "isolationEnabled",
+      "management",
+      "mdnsForwardingEnabled",
+      "name",
+      "vlanId",
+      "zoneId"
+     ],
+     "required": [
+      "cellularBackupEnabled",
+      "enabled",
+      "internetAccessEnabled",
+      "ipv4Configuration",
+      "isolationEnabled",
+      "management",
+      "name",
+      "vlanId"
+     ]
+    },
+    "SWITCH": {
+     "allowed": [
+      "cellularBackupEnabled",
+      "deviceId",
+      "dhcpGuarding",
+      "enabled",
+      "ipv4Configuration",
+      "isolationEnabled",
+      "management",
+      "name",
+      "vlanId"
+     ],
+     "required": [
+      "cellularBackupEnabled",
+      "deviceId",
+      "enabled",
+      "ipv4Configuration",
+      "isolationEnabled",
+      "management",
+      "name",
+      "vlanId"
+     ]
+    },
+    "UNMANAGED": {
+     "allowed": [
+      "dhcpGuarding",
+      "enabled",
+      "management",
+      "name",
+      "vlanId"
+     ],
+     "required": [
+      "enabled",
+      "management",
+      "name",
+      "vlanId"
+     ]
+    }
+   },
+   "readOnly": {
+    "default": null,
+    "id": null,
+    "metadata": null
+   }
+  },
+  "POST sites/{}/traffic-matching-lists": {
+   "discriminator": "type",
+   "variants": {
+    "IPV4_ADDRESSES": {
+     "allowed": [
+      "items",
+      "name",
+      "type"
+     ],
+     "required": [
+      "items",
+      "name",
+      "type"
+     ]
+    },
+    "IPV6_ADDRESSES": {
+     "allowed": [
+      "items",
+      "name",
+      "type"
+     ],
+     "required": [
+      "items",
+      "name",
+      "type"
+     ]
+    },
+    "PORTS": {
+     "allowed": [
+      "items",
+      "name",
+      "type"
+     ],
+     "required": [
+      "items",
+      "name",
+      "type"
+     ]
+    }
+   },
+   "readOnly": {
+    "id": null
+   }
+  },
+  "POST sites/{}/wifi/broadcasts": {
+   "discriminator": "type",
+   "variants": {
+    "IOT_OPTIMIZED": {
+     "allowed": [
+      "basicDataRateKbpsByFrequencyGHz",
+      "blackoutScheduleConfiguration",
+      "broadcastingDeviceFilter",
+      "channel2gLockedTo6",
+      "clientFilteringPolicy",
+      "clientIsolationEnabled",
+      "dtimPeriod2gLockedTo3",
+      "enabled",
+      "hideName",
+      "mdnsProxyConfiguration",
+      "multicastFilteringPolicy",
+      "multicastToUnicastConversionEnabled",
+      "name",
+      "network",
+      "securityConfiguration",
+      "type",
+      "uapsdEnabled"
+     ],
+     "required": [
+      "channel2gLockedTo6",
+      "clientIsolationEnabled",
+      "dtimPeriod2gLockedTo3",
+      "enabled",
+      "hideName",
+      "multicastToUnicastConversionEnabled",
+      "name",
+      "securityConfiguration",
+      "type",
+      "uapsdEnabled"
+     ]
+    },
+    "STANDARD": {
+     "allowed": [
+      "advertiseDeviceName",
+      "arpProxyEnabled",
+      "bandSteeringEnabled",
+      "basicDataRateKbpsByFrequencyGHz",
+      "blackoutScheduleConfiguration",
+      "broadcastingDeviceFilter",
+      "broadcastingFrequenciesGHz",
+      "bssTransitionEnabled",
+      "channel2gLockedTo6",
+      "clientFilteringPolicy",
+      "clientIsolationEnabled",
+      "dnsAssistanceConfiguration",
+      "dtimPeriod2gLockedTo3",
+      "dtimPeriodByFrequencyGHzOverride",
+      "enabled",
+      "handoffSuggestionsConfiguration",
+      "hideName",
+      "hotspotConfiguration",
+      "mdnsProxyConfiguration",
+      "mloEnabled",
+      "multicastFilteringPolicy",
+      "multicastToUnicastConversionEnabled",
+      "name",
+      "network",
+      "securityConfiguration",
+      "type",
+      "uapsdEnabled"
+     ],
+     "required": [
+      "advertiseDeviceName",
+      "arpProxyEnabled",
+      "broadcastingFrequenciesGHz",
+      "bssTransitionEnabled",
+      "channel2gLockedTo6",
+      "clientIsolationEnabled",
+      "dtimPeriod2gLockedTo3",
+      "enabled",
+      "hideName",
+      "multicastToUnicastConversionEnabled",
+      "name",
+      "securityConfiguration",
+      "type",
+      "uapsdEnabled"
+     ]
+    }
+   },
+   "readOnly": {
+    "id": null,
+    "metadata": null
+   }
+  },
+  "PUT sites/{}/acl-rules/{}": {
+   "discriminator": "type",
+   "variants": {
+    "IPV4": {
+     "allowed": [
+      "action",
+      "description",
+      "destinationFilter",
+      "enabled",
+      "enforcingDeviceFilter",
+      "index",
+      "name",
+      "protocolFilter",
+      "sourceFilter",
+      "type"
+     ],
+     "required": [
+      "action",
+      "enabled",
+      "name",
+      "type"
+     ]
+    },
+    "MAC": {
+     "allowed": [
+      "action",
+      "description",
+      "destinationFilter",
+      "enabled",
+      "enforcingDeviceFilter",
+      "index",
+      "name",
+      "networkIdFilter",
+      "sourceFilter",
+      "type"
+     ],
+     "required": [
+      "action",
+      "enabled",
+      "name",
+      "networkIdFilter",
+      "type"
+     ]
+    }
+   },
+   "readOnly": {
+    "id": null,
+    "metadata": null
+   }
+  },
+  "PUT sites/{}/acl-rules/ordering": {
+   "allowed": [
+    "orderedAclRuleIds"
+   ],
+   "required": [
+    "orderedAclRuleIds"
+   ]
+  },
+  "PUT sites/{}/dns/policies/{}": {
+   "discriminator": "type",
+   "variants": {
+    "AAAA_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "ipv6Address",
+      "ttlSeconds",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "ipv6Address",
+      "ttlSeconds",
+      "type"
+     ]
+    },
+    "A_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "ipv4Address",
+      "ttlSeconds",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "ipv4Address",
+      "ttlSeconds",
+      "type"
+     ]
+    },
+    "CNAME_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "targetDomain",
+      "ttlSeconds",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "targetDomain",
+      "ttlSeconds",
+      "type"
+     ]
+    },
+    "FORWARD_DOMAIN": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "ipAddress",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "ipAddress",
+      "type"
+     ]
+    },
+    "MX_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "mailServerDomain",
+      "priority",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "mailServerDomain",
+      "priority",
+      "type"
+     ]
+    },
+    "SRV_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "port",
+      "priority",
+      "protocol",
+      "serverDomain",
+      "service",
+      "type",
+      "weight"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "port",
+      "priority",
+      "protocol",
+      "serverDomain",
+      "service",
+      "type",
+      "weight"
+     ]
+    },
+    "TXT_RECORD": {
+     "allowed": [
+      "domain",
+      "enabled",
+      "text",
+      "type"
+     ],
+     "required": [
+      "domain",
+      "enabled",
+      "text",
+      "type"
+     ]
+    }
+   },
+   "readOnly": {
+    "id": null,
+    "metadata": null
+   }
+  },
+  "PUT sites/{}/firewall/policies/{}": {
+   "allowed": [
+    "action",
+    "connectionStateFilter",
+    "description",
+    "destination",
+    "enabled",
+    "ipProtocolScope",
+    "ipsecFilter",
+    "loggingEnabled",
+    "name",
+    "reportFlowEnabled",
+    "schedule",
+    "source"
+   ],
+   "required": [
+    "action",
+    "destination",
+    "enabled",
+    "ipProtocolScope",
+    "loggingEnabled",
+    "name",
+    "source"
+   ],
+   "readOnly": {
+    "id": null,
+    "index": "PUT sites/{siteId}/firewall/policies/ordering",
+    "metadata": null
+   }
+  },
+  "PUT sites/{}/firewall/policies/ordering": {
+   "allowed": [
+    "orderedFirewallPolicyIds"
+   ],
+   "required": [
+    "orderedFirewallPolicyIds"
+   ]
+  },
+  "PUT sites/{}/firewall/zones/{}": {
+   "allowed": [
+    "name",
+    "networkIds"
+   ],
+   "required": [
+    "name",
+    "networkIds"
+   ],
+   "readOnly": {
+    "id": null,
+    "metadata": null
+   }
+  },
+  "PUT sites/{}/networks/{}": {
+   "discriminator": "management",
+   "variants": {
+    "GATEWAY": {
+     "allowed": [
+      "cellularBackupEnabled",
+      "dhcpGuarding",
+      "enabled",
+      "internetAccessEnabled",
+      "ipv4Configuration",
+      "ipv6Configuration",
+      "isolationEnabled",
+      "management",
+      "mdnsForwardingEnabled",
+      "name",
+      "vlanId",
+      "zoneId"
+     ],
+     "required": [
+      "cellularBackupEnabled",
+      "enabled",
+      "internetAccessEnabled",
+      "ipv4Configuration",
+      "isolationEnabled",
+      "management",
+      "name",
+      "vlanId"
+     ]
+    },
+    "SWITCH": {
+     "allowed": [
+      "cellularBackupEnabled",
+      "deviceId",
+      "dhcpGuarding",
+      "enabled",
+      "ipv4Configuration",
+      "isolationEnabled",
+      "management",
+      "name",
+      "vlanId"
+     ],
+     "required": [
+      "cellularBackupEnabled",
+      "deviceId",
+      "enabled",
+      "ipv4Configuration",
+      "isolationEnabled",
+      "management",
+      "name",
+      "vlanId"
+     ]
+    },
+    "UNMANAGED": {
+     "allowed": [
+      "dhcpGuarding",
+      "enabled",
+      "management",
+      "name",
+      "vlanId"
+     ],
+     "required": [
+      "enabled",
+      "management",
+      "name",
+      "vlanId"
+     ]
+    }
+   },
+   "readOnly": {
+    "default": null,
+    "id": null,
+    "metadata": null
+   }
+  },
+  "PUT sites/{}/traffic-matching-lists/{}": {
+   "discriminator": "type",
+   "variants": {
+    "IPV4_ADDRESSES": {
+     "allowed": [
+      "items",
+      "name",
+      "type"
+     ],
+     "required": [
+      "items",
+      "name",
+      "type"
+     ]
+    },
+    "IPV6_ADDRESSES": {
+     "allowed": [
+      "items",
+      "name",
+      "type"
+     ],
+     "required": [
+      "items",
+      "name",
+      "type"
+     ]
+    },
+    "PORTS": {
+     "allowed": [
+      "items",
+      "name",
+      "type"
+     ],
+     "required": [
+      "items",
+      "name",
+      "type"
+     ]
+    }
+   },
+   "readOnly": {
+    "id": null
+   }
+  },
+  "PUT sites/{}/wifi/broadcasts/{}": {
+   "discriminator": "type",
+   "variants": {
+    "IOT_OPTIMIZED": {
+     "allowed": [
+      "basicDataRateKbpsByFrequencyGHz",
+      "blackoutScheduleConfiguration",
+      "broadcastingDeviceFilter",
+      "channel2gLockedTo6",
+      "clientFilteringPolicy",
+      "clientIsolationEnabled",
+      "dtimPeriod2gLockedTo3",
+      "enabled",
+      "hideName",
+      "mdnsProxyConfiguration",
+      "multicastFilteringPolicy",
+      "multicastToUnicastConversionEnabled",
+      "name",
+      "network",
+      "securityConfiguration",
+      "type",
+      "uapsdEnabled"
+     ],
+     "required": [
+      "channel2gLockedTo6",
+      "clientIsolationEnabled",
+      "dtimPeriod2gLockedTo3",
+      "enabled",
+      "hideName",
+      "multicastToUnicastConversionEnabled",
+      "name",
+      "securityConfiguration",
+      "type",
+      "uapsdEnabled"
+     ]
+    },
+    "STANDARD": {
+     "allowed": [
+      "advertiseDeviceName",
+      "arpProxyEnabled",
+      "bandSteeringEnabled",
+      "basicDataRateKbpsByFrequencyGHz",
+      "blackoutScheduleConfiguration",
+      "broadcastingDeviceFilter",
+      "broadcastingFrequenciesGHz",
+      "bssTransitionEnabled",
+      "channel2gLockedTo6",
+      "clientFilteringPolicy",
+      "clientIsolationEnabled",
+      "dnsAssistanceConfiguration",
+      "dtimPeriod2gLockedTo3",
+      "dtimPeriodByFrequencyGHzOverride",
+      "enabled",
+      "handoffSuggestionsConfiguration",
+      "hideName",
+      "hotspotConfiguration",
+      "mdnsProxyConfiguration",
+      "mloEnabled",
+      "multicastFilteringPolicy",
+      "multicastToUnicastConversionEnabled",
+      "name",
+      "network",
+      "securityConfiguration",
+      "type",
+      "uapsdEnabled"
+     ],
+     "required": [
+      "advertiseDeviceName",
+      "arpProxyEnabled",
+      "broadcastingFrequenciesGHz",
+      "bssTransitionEnabled",
+      "channel2gLockedTo6",
+      "clientIsolationEnabled",
+      "dtimPeriod2gLockedTo3",
+      "enabled",
+      "hideName",
+      "multicastToUnicastConversionEnabled",
+      "name",
+      "securityConfiguration",
+      "type",
+      "uapsdEnabled"
+     ]
+    }
+   },
+   "readOnly": {
+    "id": null,
+    "metadata": null
+   }
+  }
+ }
+}

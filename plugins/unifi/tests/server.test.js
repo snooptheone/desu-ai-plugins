@@ -9,6 +9,7 @@ const https = require('node:https');
 const fs = require('node:fs');
 const os = require('node:os');
 const { spawn, execFileSync } = require('node:child_process');
+const { CHANGE_ROUTES } = require('../mcp/server.js');
 
 const SERVER = path.join(__dirname, '..', 'mcp', 'server.js');
 const CP = '/v1/connector/consoles/C1/proxy/network/integration/v1';
@@ -38,7 +39,7 @@ const newState = () => ({
     P2: { id: 'P2', index: 6, name: 'Block All Traffic', enabled: true, loggingEnabled: false, action: { type: 'BLOCK' }, ipProtocolScope: { ipVersion: 'IPV4_AND_IPV6' }, source: { zoneId: 'Z1' }, destination: { zoneId: 'Z2' }, metadata: { origin: 'SYSTEM_DEFINED', configurable: false } },
   },
   lists: { L1: { id: 'L1', name: 'SSH', type: 'PORTS', items: [{ type: 'PORT_NUMBER', value: 22 }] } },
-  networks: { N1: { id: 'N1', name: 'Guest', enabled: true, vlanId: 30, management: 'GATEWAY', metadata: { origin: 'USER_DEFINED' } } },
+  networks: { N1: { id: 'N1', name: 'Guest', enabled: true, vlanId: 30, management: 'UNMANAGED', metadata: { origin: 'USER_DEFINED' } } },
   client: { id: 'C1', name: 'laptop', macAddress: 'aa:bb', type: 'WIRELESS', uptimeSec: 1 },
   ordering: { orderedFirewallPolicyIds: { beforeSystemDefined: ['P1'], afterSystemDefined: [] } },
 });
@@ -92,6 +93,7 @@ function fakeApi(log, tls, state) {
       state.ordering = body;
       return out(200, body);
     }
+    if (rel === `${CP}/sites/S1/wifi/broadcasts` && req.method === 'POST') return out(201, { id: 'W1', ...body });
     if (rel === `${CP}/sites/S1/networks` && req.method === 'POST') return out(201, (state.networks.N2 = { id: 'N2', ...body }));
     if (rel === `${CP}/sites/S1/networks/N1/references`) return out(200, { referenceResources: [{ resourceType: 'WIFI_BROADCAST', referenceCount: 1 }] });
     if (rel === `${CP}/sites/S1/clients/C1`) return out(200, state.client);
@@ -496,7 +498,11 @@ test('a name that ends with a space can still be confirmed', () => withServer(WR
 }));
 
 // ── unifi_plan_change: the rest of the API ──
-const GUEST = { name: 'Guest', enabled: true, vlanId: 31, management: 'GATEWAY' };
+const GUEST = { name: 'Guest', enabled: true, vlanId: 31, management: 'UNMANAGED' };
+const WIFI = (securityConfiguration) => ({
+  type: 'IOT_OPTIMIZED', name: 'Guest', enabled: true, hideName: false, clientIsolationEnabled: false, multicastToUnicastConversionEnabled: false,
+  uapsdEnabled: true, channel2gLockedTo6: false, dtimPeriod2gLockedTo3: false, securityConfiguration,
+});
 
 test('plan_change: PUT shows what changes, apply sends the body and the digest binds it', () => withServer(WRITE_ENV(), async ({ call, state }) => {
   const plan = json(await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/networks/N1', body: GUEST }));
@@ -524,10 +530,10 @@ test('plan_change: DELETE says what uses the network, and removes it only after 
 }));
 
 test('plan_change: create has nothing to read, and a stale plan is not possible for it', () => withServer(WRITE_ENV(), async ({ call, state }) => {
-  const plan = json(await call('unifi_plan_change', { method: 'POST', path: 'sites/S1/networks', body: { name: 'IoT', vlanId: 40 } }));
+  const plan = json(await call('unifi_plan_change', { method: 'POST', path: 'sites/S1/networks', body: { name: 'IoT', vlanId: 40, enabled: true, management: 'UNMANAGED' } }));
   assert.match(plan.summary, /^Create in networks: /);
   await call('unifi_apply_change', { approvalCode: plan.approvalCode, confirmation: plan.confirmation });
-  assert.deepEqual(state.writes, [{ method: 'POST', path: '/sites/S1/networks', body: { name: 'IoT', vlanId: 40 } }]);
+  assert.deepEqual(state.writes, [{ method: 'POST', path: '/sites/S1/networks', body: { name: 'IoT', vlanId: 40, enabled: true, management: 'UNMANAGED' } }]);
 }));
 
 test('plan_change: a client counter that moves on its own does not make the plan stale', () => withServer(WRITE_ENV(), async ({ call, state }) => {
@@ -576,7 +582,7 @@ test('plan_change: operations that are not in the API, odd queries and bad bodie
 }));
 
 test('plan_change: a PUT that changes nothing is refused', () => withServer(WRITE_ENV(), async ({ call, state }) => {
-  const r = await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/networks/N1', body: { name: 'Guest', vlanId: 30 } });
+  const r = await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/networks/N1', body: { name: 'Guest', enabled: true, vlanId: 30, management: 'UNMANAGED' } });
   assert.equal(r.isError, true);
   assert.match(text(r), /Nothing to change/);
   assert.deepEqual(state.writes, []);
@@ -604,23 +610,94 @@ test('traffic list: a console without zone-based firewall can still be edited, a
 test('plan_change: a secret in the body (a WiFi passphrase) is never shown or logged, but is sent', () => {
   const env = WRITE_ENV();
   return withServer(env, async ({ call, state }) => {
-    const body = { management: 'GATEWAY', name: 'Guest', enabled: true, vlanId: 30, wifiPassphrase: 'hunter2', nested: { apiKey: 'k-secret' } };
-    const plan = json(await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/networks/N1', body }));
+    const body = WIFI({ type: 'WPA2_PERSONAL', passphrase: 'hunter2', token: 'k-secret' });
+    const plan = json(await call('unifi_plan_change', { method: 'POST', path: 'sites/S1/wifi/broadcasts', body }));
     assert.ok(!JSON.stringify(plan).includes('hunter2') && !JSON.stringify(plan).includes('k-secret'), 'plan text');
-    assert.match(plan.confirmation, /"wifiPassphrase":"\*\*\*"/);
+    assert.match(plan.summary, /"passphrase":"\*\*\*"/);
     await call('unifi_apply_change', { approvalCode: plan.approvalCode, confirmation: plan.confirmation });
-    assert.equal(state.writes[0].body.wifiPassphrase, 'hunter2');
-    assert.equal(state.writes[0].body.nested.apiKey, 'k-secret');
-    assert.ok(!fs.readFileSync(path.join(env.CLAUDE_PLUGIN_DATA, 'changes.jsonl'), 'utf8').match(/hunter2|k-secret/), 'change log');
+    assert.equal(state.writes[0].body.securityConfiguration.passphrase, 'hunter2');
+    assert.equal(state.writes[0].body.securityConfiguration.token, 'k-secret');
+    const logged = fs.readFileSync(path.join(env.CLAUDE_PLUGIN_DATA, 'changes.jsonl'), 'utf8');
+    assert.match(logged, /"passphrase":"\*\*\*"/);
+    assert.ok(!logged.match(/hunter2|k-secret/), 'change log');
   });
 });
 
 test('plan_change: the same request planned twice gets a different digest, so a secret cannot be guessed from the phrase', () => withServer(WRITE_ENV(), async ({ call }) => {
-  const body = { management: 'GATEWAY', name: 'Guest', enabled: true, vlanId: 30, wifiPassphrase: 'one' };
-  const a = json(await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/networks/N1', body }));
-  const b = json(await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/networks/N1', body }));
+  const body = WIFI({ type: 'WPA2_PERSONAL', passphrase: 'zzpass1' });
+  const a = json(await call('unifi_plan_change', { method: 'POST', path: 'sites/S1/wifi/broadcasts', body }));
+  const b = json(await call('unifi_plan_change', { method: 'POST', path: 'sites/S1/wifi/broadcasts', body }));
   assert.notEqual(a.confirmation, b.confirmation);
-  assert.ok(!a.confirmation.includes('one'));
+  assert.ok(!a.confirmation.includes('zzpass1'));
+}));
+
+// ── unifi_plan_change: bodies are checked against the API spec at plan time ──
+const POLICY_BODY = () => {
+  const { id, index, metadata, ...writable } = newState().policies.P1;
+  return { ...writable, name: 'SSH 2' };
+};
+
+test('plan_change: PATCH of a firewall policy takes only loggingEnabled and reportFlowEnabled', () => withServer(WRITE_ENV(), async ({ call, state, log }) => {
+  const r = await call('unifi_plan_change', { method: 'PATCH', path: 'sites/S1/firewall/policies/P1', body: { name: 'x' } });
+  assert.equal(r.isError, true);
+  assert.match(text(r), /unknown property name\. Accepted: loggingEnabled, reportFlowEnabled \(rules from Network app 11\.1\.61\)/);
+  assert.equal(log.length, 0);
+  assert.deepEqual(state.writes, []);
+  const ok = json(await call('unifi_plan_change', { method: 'PATCH', path: 'sites/S1/firewall/policies/P1', body: { loggingEnabled: false } }));
+  assert.deepEqual(ok.changed, { loggingEnabled: { from: true, to: false } });
+}));
+
+test('plan_change: PUT of a firewall policy with index points to the ordering endpoint', () => withServer(WRITE_ENV(), async ({ call, log }) => {
+  const r = await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/firewall/policies/P1', body: { ...POLICY_BODY(), index: 5 } });
+  assert.equal(r.isError, true);
+  assert.match(text(r), /index is read-only.*PUT sites\/<site>\/firewall\/policies\/ordering/);
+  assert.equal(log.length, 0);
+}));
+
+test('plan_change: a rename by PUT plans, and notInBody lists no read-only key', () => withServer(WRITE_ENV(), async ({ call }) => {
+  const plan = json(await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/firewall/policies/P1', body: POLICY_BODY() }));
+  assert.deepEqual(plan.changed, { name: { from: 'SSH', to: 'SSH 2' } });
+  assert.deepEqual(plan.notInBody, []);
+}));
+
+test('plan_change: a PUT or POST that misses a required property is refused, and so is an unknown discriminator', () => withServer(WRITE_ENV(), async ({ call, log }) => {
+  const { name, ...rest } = POLICY_BODY();
+  const missing = await call('unifi_plan_change', { method: 'PUT', path: 'sites/S1/firewall/policies/P1', body: rest });
+  assert.match(text(missing), /missing required name/);
+  const odd = await call('unifi_plan_change', { method: 'POST', path: 'sites/S1/networks', body: { ...GUEST, management: 'MESH' } });
+  assert.match(text(odd), /management must be one of GATEWAY, SWITCH, UNMANAGED/);
+  assert.equal(log.length, 0);
+}));
+
+// One concrete path per alternative of every non-DELETE CHANGE_ROUTES entry, so a new route is swept without editing a list.
+function sampleRoutes() {
+  const expand = (src) => {
+    const m = /\(\?:([^()]*)\)/.exec(src);
+    return m ? m[1].split('|').flatMap((alt) => expand(src.replace(m[0], alt))) : [src];
+  };
+  return CHANGE_ROUTES.filter(([method]) => method !== 'DELETE')
+    .flatMap(([method, re]) => expand(re.replace('(?!ordering$)', '')).map((p) => [method, p.replaceAll('[^/]+', 'X')]));
+}
+
+test('plan_change: every body route of CHANGE_ROUTES has rules', () => withServer(WRITE_ENV(), async ({ call }) => {
+  const routes = sampleRoutes();
+  assert.ok(routes.length >= 13, `only ${routes.length} sample routes`);
+  // a body the table cannot judge is refused for its keys, never for a missing table
+  for (const [method, path] of routes) assert.doesNotMatch(text(await call('unifi_plan_change', { method, path, body: { zzz: 1 } })), /No body rules/, `${method} ${path}`);
+}));
+
+test('plan_change: read-only and variant-only keys are refused on every kind of resource', () => withServer(WRITE_ENV(), async ({ call, state }) => {
+  const bad = [
+    ['PUT', 'sites/S1/networks/N1', { ...GUEST, id: 'N1' }], ['PUT', 'sites/S1/networks/N1', { ...GUEST, default: true }],
+    ['PUT', 'sites/S1/networks/N1', { ...GUEST, zoneId: 'Z1' }], // GATEWAY-only key on an UNMANAGED network
+    ['POST', 'sites/S1/dns/policies', { type: 'A_RECORD', enabled: true, domain: 'a', ttlSeconds: 1, ipv4Address: '1.1.1.1', metadata: {} }],
+    ['POST', 'sites/S1/hotspot/vouchers', { name: 'v', timeLimitMinutes: 5, code: '123' }], ['POST', 'sites/S1/devices', { macAddress: 'aa:bb' }],
+    ['POST', 'sites/S1/devices/D1/actions', { action: 'REBOOT' }], ['POST', 'sites/S1/devices/D1/interfaces/ports/1/actions', { action: 'POWER_CYCLE', extra: 1 }],
+    ['PUT', 'sites/S1/acl-rules/ordering', { orderedFirewallPolicyIds: [] }], ['PUT', 'sites/S1/firewall/zones/Z1', { name: 'z' }],
+    ['PUT', 'sites/S1/traffic-matching-lists/L1', { name: 'x', type: 'PORTS' }],
+  ];
+  for (const [method, path, body] of bad) assert.equal((await call('unifi_plan_change', { method, path, body })).isError, true, `${method} ${path} ${JSON.stringify(body)}`);
+  assert.deepEqual(state.writes, []);
 }));
 
 // ── the controller's private API (local mode): statistics, alarms, the system log ──
