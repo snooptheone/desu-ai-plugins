@@ -612,6 +612,7 @@ test('plan_change: a secret in the body (a WiFi passphrase) is never shown or lo
     const body = WIFI({ type: 'WPA2_PERSONAL', passphrase: 'hunter2', token: 'k-secret' });
     const plan = json(await call('unifi_plan_change', { method: 'POST', path: 'sites/S1/wifi/broadcasts', body }));
     assert.ok(!JSON.stringify(plan).includes('hunter2') && !JSON.stringify(plan).includes('k-secret'), 'plan text');
+    assert.match(plan.summary, /"passphrase":"\*\*\*"/);
     await call('unifi_apply_change', { approvalCode: plan.approvalCode, confirmation: plan.confirmation });
     assert.equal(state.writes[0].body.securityConfiguration.passphrase, 'hunter2');
     assert.equal(state.writes[0].body.securityConfiguration.token, 'k-secret');
@@ -638,7 +639,7 @@ const POLICY_BODY = () => {
 test('plan_change: PATCH of a firewall policy takes only loggingEnabled and reportFlowEnabled', () => withServer(WRITE_ENV(), async ({ call, state, log }) => {
   const r = await call('unifi_plan_change', { method: 'PATCH', path: 'sites/S1/firewall/policies/P1', body: { name: 'x' } });
   assert.equal(r.isError, true);
-  assert.match(text(r), /unknown property name\. Accepted: loggingEnabled, reportFlowEnabled/);
+  assert.match(text(r), /unknown property name\. Accepted: loggingEnabled, reportFlowEnabled \(rules from Network app 11\.1\.61\)/);
   assert.equal(log.length, 0);
   assert.deepEqual(state.writes, []);
   const ok = json(await call('unifi_plan_change', { method: 'PATCH', path: 'sites/S1/firewall/policies/P1', body: { loggingEnabled: false } }));

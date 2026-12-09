@@ -515,7 +515,7 @@ const CHANGE_ROUTES = [
 ];
 // Allowed, required and read-only top-level keys of every write body, generated from the OpenAPI spec by
 // scripts/gen-body-rules.js. Checked at plan time, so a body the API would refuse never costs an approval.
-const BODY_RULES = require('./body-rules.json').rules;
+const { specVersion: RULES_VERSION, rules: BODY_RULES } = require('./body-rules.json');
 const BODY_ROUTES = Object.entries(BODY_RULES).map(([k, rule]) => {
   const [method, pattern] = k.split(' ');
   return { method, rule, re: new RegExp(`^${pattern.replace(/\{\}/g, ID)}$`), wild: pattern.split('{}').length - 1 };
@@ -523,27 +523,29 @@ const BODY_ROUTES = Object.entries(BODY_RULES).map(([k, rule]) => {
 const readableHint = (hint) => hint.replace('{siteId}', '<site>');
 
 // Returns the keys that the body of this request may carry; throws when the API would refuse the body.
+// The refusal names the spec version: a console newer than the table can accept keys the table does not know.
 function checkBody(method, p, body) {
   const what = p.replace(/^sites\/[^/]+\//, '');
+  const refuse = (msg) => new Error(`${method} ${what}: ${msg} (rules from Network app ${RULES_VERSION})`);
   const hit = BODY_ROUTES.find((r) => r.method === method && r.re.test(p));
   if (!hit) throw new Error(`No body rules for ${method} ${what}; regenerate mcp/body-rules.json`);
   const { rule } = hit;
   let shape = rule;
   if (rule.discriminator) {
     const value = String(body[rule.discriminator]);
-    if (!Object.hasOwn(rule.variants, value)) throw new Error(`${method} ${what}: ${rule.discriminator} must be one of ${Object.keys(rule.variants).join(', ')}`);
+    if (!Object.hasOwn(rule.variants, value)) throw refuse(`${rule.discriminator} must be one of ${Object.keys(rule.variants).join(', ')}`);
     shape = rule.variants[value];
   }
   for (const k of Object.keys(body)) {
     if (shape.allowed.includes(k)) continue;
     if (rule.readOnly && Object.hasOwn(rule.readOnly, k)) {
       const hint = rule.readOnly[k];
-      throw new Error(`${method} ${what}: ${k} is read-only and the API refuses it${hint ? `. To change it use ${readableHint(hint)}` : ''}`);
+      throw refuse(`${k} is read-only and the API refuses it${hint ? `. To change it use ${readableHint(hint)}` : ''}`);
     }
-    throw new Error(`${method} ${what}: unknown property ${k}. Accepted: ${shape.allowed.join(', ')}`);
+    throw refuse(`unknown property ${k}. Accepted: ${shape.allowed.join(', ')}`);
   }
   const missing = method === 'PATCH' ? [] : shape.required.filter((k) => !Object.hasOwn(body, k));
-  if (missing.length) throw new Error(`${method} ${what}: missing required ${missing.join(', ')}`);
+  if (missing.length) throw refuse(`missing required ${missing.join(', ')}`);
   return shape.allowed;
 }
 
@@ -773,4 +775,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { callTool, RESOURCES };
+module.exports = { callTool, RESOURCES, CHANGE_ROUTES };
