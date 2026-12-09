@@ -13,7 +13,7 @@ Review judgement calls that linters and CI cannot check. Implementation navigati
 ### Attribution and endorsement
 
 - Keep source attribution headers and vendored license files when adding or changing adapted code.
-- Update `NOTICE` when the scope of reused code changes. A further divergence needs only a one-line note in the file's existing header.
+- Update `NOTICE` when the scope of reused code changes.
 - No doc or plugin metadata (`description`, `author`, `homepage`) implies Spotify or Google endorsement. This is an independent, unaffiliated project.
 
 ### Code and tests
@@ -38,7 +38,7 @@ Review judgement calls that linters and CI cannot check. Implementation navigati
 - Read tools stay read-only: GET only, except the two query `POST`s (`unifi_system_log`, `unifi_stats_query`) with fixed body shapes.
 - `unifi_legacy_get` stays local-mode only, masked and limited to the `LEGACY_GET` allowlist. No settings, commands or `rest/*` endpoints.
 - Write tools exist only when `UNIFI_ENABLE_WRITES=true`, and every operation is listed in `CHANGE_ROUTES`.
-- Every write goes through `unifi_plan_change` then `unifi_apply_change`, which keeps `_meta["anthropic/requiresUserInteraction"]`. No write path skips it.
+- Every write goes through `unifi_plan_change` then `unifi_apply_change`. Apply keeps its one-use code, exact confirmation phrase, unchanged-since-plan check and log-before-apply, and keeps `_meta["anthropic/requiresUserInteraction"]`. No write path skips it.
 
 ### `shunt-agy`
 
@@ -48,7 +48,7 @@ Review judgement calls that linters and CI cannot check. Implementation navigati
 
 ### `desustack`
 
-- Keep `LICENSE-*` files and `NOTICE` entries for every adapted skill.
+- Keep `LICENSE-tstack`, `LICENSE-pstack`, `LICENSE-grill-with-ui` and the `NOTICE` entries for every adapted skill.
 - Shared helper modules (`mattpocock.py`) stay separate from hook entrypoints.
 - Hooks follow the fail-open rules above.
 

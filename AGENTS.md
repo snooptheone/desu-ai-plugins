@@ -11,7 +11,7 @@ Marketplace repository for Claude Code plugins: `shunt-agy`, `unifi`, and `desus
 Read the matching doc before editing, reviewing, or testing code under that plugin:
 
 - **`plugins/shunt-agy/`.** Read `docs/agents/shunt-agy.md` for hooks, `agy` worker scripts, skills, and evals.
-- **`plugins/unifi/`.** Read `docs/agents/unifi.md` for the MCP server, write-safety flow, private API, and e2e tests.
+- **`plugins/unifi/`.** Read `docs/agents/unifi.md` for the MCP server and e2e tests.
 - **`plugins/desustack/`.** Read `docs/agents/desustack.md` for skills, Python hooks, `grill-ui`, and the Explore agent.
 
 ## Agent skills
