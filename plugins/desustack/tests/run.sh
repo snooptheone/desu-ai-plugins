@@ -3,7 +3,7 @@
 # Each hook gets a JSON event on stdin; we check what it prints. HOME points at a temp dir.
 set -u
 
-SECTIONS=(hooks-write-guard bash-guard quiet-output premise-guard implement-review-gate mattpocock-plugin-fallback advisor-leak-audit skills-lint grill-ui)
+SECTIONS=(hooks-write-guard bash-guard quiet-output premise-guard implement-review-gate mattpocock-plugin-fallback advisor-leak-audit skills-lint runner-cli grill-ui)
 SLOW=grill-ui # the one section the hooks alias leaves out
 
 targets() { printf '%s\n' "${SECTIONS[@]}" "hooks (alias: every section except $SLOW)"; }
@@ -600,6 +600,17 @@ for p in $(grep -E '^(\||Always on)' "$SK/principles/SKILL.md" | grep -oE '`prin
 done
 [ -z "$bad" ] && check "skills: the router points only at skills the model can load" 0 "" || check "skills: the router points only at skills the model can load" 1 "$bad"
 
+}
+
+# --- runner-cli: the argument contract of this script (bad input must fail, not run nothing)
+sec_runner_cli() {
+  local self="${BASH_SOURCE[0]}" rc
+  for bad in nope '' -k; do
+    bash "$self" "$bad" > /dev/null 2>&1; rc=$?
+    [ "$rc" -eq 2 ] && check "runner-cli: '$bad' exits 2" 0 "" || check "runner-cli: '$bad' exits 2" 1 "rc=$rc"
+  done
+  out="$(bash "$self" --list 2>&1)"; rc=$?
+  { [ "$rc" -eq 0 ] && [[ "$out" == *grill-ui* ]] && [[ "$out" == *hooks* ]]; } && check "runner-cli: --list exits 0 and names the targets" 0 "" || check "runner-cli: --list exits 0 and names the targets" 1 "rc=$rc $out"
 }
 
 sec_grill_ui() {
