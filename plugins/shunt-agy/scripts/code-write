@@ -8,7 +8,6 @@
 # Delegate boilerplate generation to the agy worker model.
 # Usage: code-write --spec "write tests for UserService" --reference ref.test.ts --target out.test.ts [--force]
 
-# shellcheck disable=SC2154 # message_file/answer_file are assigned by shunt_tmpfile (printf -v)
 . "$(cd "$(dirname "$0")" && pwd)/lib/worker.sh"
 
 spec=""
@@ -60,6 +59,7 @@ if [ -n "$target" ]; then
 fi
 
 shunt_preflight || exit 1
+message_file='' answer_file='' # set by shunt_tmpfile (printf -v)
 shunt_tmpfile message_file || exit 1
 shunt_tmpfile answer_file || exit 1
 

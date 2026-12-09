@@ -39,9 +39,9 @@ while IFS= read -r -d '' f; do
   esac
 done < <(find "${roots[@]}" -type f "${skip[@]}" -print0)
 
-if [ "${#shell_files[@]}" -gt 0 ]; then
-  shellcheck -x --severity=warning "${shell_files[@]}" || fail=1
-fi
+# An empty list means discovery broke; passing silently would hide every shell error.
+[ "${#shell_files[@]}" -gt 0 ] || { echo "static-check: no shell files found" >&2; exit 1; }
+shellcheck -x --severity=warning "${shell_files[@]}" || fail=1
 
 if [ "$fail" -ne 0 ]; then
   echo "static-check: FAILED" >&2
