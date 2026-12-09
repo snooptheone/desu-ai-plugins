@@ -77,7 +77,7 @@ Firewall policies, as of Network app 11.1.61:
   `/sites/<site>/firewall/policies/ordering?sourceFirewallZoneId=...&destinationFirewallZoneId=...`.
   A `PUT` without `index` kept the position in the tested cases (one policy in the pair; four pairs with a
   disabled policy before it).
-- Rename recipe: read the ordering, read the policy, `PUT` without the read-only keys, read the
+- Rename recipe: read the ordering, read the policy, `PUT` without `id`, `metadata` and `index`, read the
   ordering again and compare.
 - Do not project nested filters away (for example `ipProtocolScope.protocolFilter`, via `fields`) when reading
   a policy to describe or edit it: it can invert the meaning. An ICMPv6-only rule was once reported as
