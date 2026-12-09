@@ -4,36 +4,40 @@
 set -u
 
 SECTIONS=(hooks-write-guard bash-guard quiet-output premise-guard implement-review-gate mattpocock-plugin-fallback advisor-leak-audit skills-lint grill-ui)
+SLOW=grill-ui # the one section the hooks alias leaves out
+
+targets() { printf '%s\n' "${SECTIONS[@]}" "hooks (alias: every section except $SLOW)"; }
 
 usage() {
-  cat <<'U'
+  cat <<U
 usage: run.sh [--list] [-h|--help] [filter ...]
   no filter     run every section (the full suite: run it before a PR)
   filter        substring of a section name; several filters are OR-matched
-  hooks         alias for every section except grill-ui (fast inner loop)
+  hooks         alias for every section except $SLOW (fast inner loop)
+targets:
 U
-  printf 'targets: %s hooks\n' "${SECTIONS[*]}"
+  targets | sed 's/^/  /'
 }
 
 # Parse the arguments before any setup: --list, --help and bad input run no tests.
 filters=()
 for arg in "$@"; do
   case "$arg" in
-    --list) printf '%s\nhooks (alias: every section except grill-ui)\n' "$(printf '%s\n' "${SECTIONS[@]}")"; exit 0 ;;
+    --list) targets; exit 0 ;;
     -h|--help) usage; exit 0 ;;
     -*) printf 'unknown flag: %s\n' "$arg" >&2; usage >&2; exit 2 ;;
+    '') printf 'empty filter\n' >&2; usage >&2; exit 2 ;;
     *) filters+=("$arg") ;;
   esac
 done
-declare -A want
+want=" " # selected sections, space-separated (no associative array: macOS ships bash 3.2)
 for f in ${filters[@]+"${filters[@]}"}; do
   hit=0
   for s in "${SECTIONS[@]}"; do
-    if { [ "$f" = hooks ] && [ "$s" != grill-ui ]; } || { [ "$f" != hooks ] && [[ "$s" == *"$f"* ]]; }; then want[$s]=1; hit=1; fi
+    if { [ "$f" = hooks ] && [ "$s" != "$SLOW" ]; } || { [ "$f" != hooks ] && [[ "$s" == *"$f"* ]]; }; then want="$want$s "; hit=1; fi
   done
   [ "$hit" -eq 1 ] || { printf 'no section matches: %s\n' "$f" >&2; usage >&2; exit 2; }
 done
-
 
 H="$(cd "$(dirname "${BASH_SOURCE[0]}")/../hooks" && pwd)"
 T="$(mktemp -d)"
@@ -606,7 +610,7 @@ if out="$(node --test "$H"/../tests/grill-ui/*.test.mjs 2>&1)"; then check "gril
 
 ran=()
 for s in "${SECTIONS[@]}"; do
-  if [ "${#filters[@]}" -eq 0 ] || [ -n "${want[$s]+x}" ]; then
+  if [ "${#filters[@]}" -eq 0 ] || [[ "$want" == *" $s "* ]]; then
     ran+=("$s")
     "sec_${s//-/_}"
   fi
