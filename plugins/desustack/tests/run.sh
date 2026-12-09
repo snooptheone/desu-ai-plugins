@@ -237,7 +237,7 @@ sec_implement_review_gate() {
 G=implement-review-gate.py
 case_ armed; armed="$c"; implement "$c"
 allow   "gate: implement without a commit may stop"      $G "$(stop_event "$c")"
-case_ done "$armed"; git_run "$c" 'git commit -m x'; done_="$c"
+case_ 'done' "$armed"; git_run "$c" 'git commit -m x'; done_="$c"
 blocked "gate: commit after implement, no review"        "$(stop_event "$c")"
 contains "gate: second stop only warns"                  $G "$(stop_event "$c" true)" 'systemMessage'
 case "$(printf '%s' "$(stop_event "$c" true)" | run $G)" in *'"decision"'*) check "gate: second stop does not block" 1 "" ;; *) check "gate: second stop does not block" 0 "" ;; esac
@@ -434,7 +434,7 @@ not_commit 'grep -rn "git commit" .'
 not_commit 'echo "run git commit later"'
 not_commit 'git log --grep commit && git commit-tree x'
 
-case_ brief; typed "$c" $'do the work\nREVIEW-GATE: code-review\n'; git_run "$c" 'git commit -m x'; brief="$c"
+case_ brief; typed "$c" $'do the work\nREVIEW-GATE: code-review\n'; git_run "$c" 'git commit -m x'
 blocked "gate: brief marker arms it"                     "$(stop_event "$c")"
 review "$c"
 allow   "gate: personal review satisfies a brief"        $G "$(stop_event "$c")"
@@ -572,8 +572,8 @@ allow    "advisor-audit: ignores empty stdin" $G ''
 allow    "advisor-audit: ignores a null event" $G 'null'
 yes 'x calls=1' | head -n 120000 > "$HOME/.claude/advisor-leaks.log" # about 1.2 MB
 printf '%s' "$event" | python3 "$H/$G" > /dev/null
-lines="$(wc -l < "$HOME/.claude/advisor-leaks.log")"
-[ "$lines" -le 1001 ] && check "advisor-audit: trims a big log" 0 "" || check "advisor-audit: trims a big log" 1 "$lines lines"
+log_lines="$(wc -l < "$HOME/.claude/advisor-leaks.log")"
+[ "$log_lines" -le 1001 ] && check "advisor-audit: trims a big log" 0 "" || check "advisor-audit: trims a big log" 1 "$log_lines lines"
 
 }
 

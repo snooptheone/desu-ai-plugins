@@ -189,47 +189,47 @@ expect "  without touching the VM" "$(actions)" ""
 
 echo "finding the API by itself"
 NEIGH='192.0.2.10 dev vmbr0 lladdr bc:24:11:aa:bb:cc REACHABLE'
-new_case discover; FAKE_NEIGH="$NEIGH" FAKE_CURL_OK=192.0.2.10:11443 E2E_SKIP_WAIT= E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
+new_case discover; FAKE_NEIGH="$NEIGH" FAKE_CURL_OK=192.0.2.10:11443 E2E_SKIP_WAIT='' E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
 expect "no host configured: address from the Proxmox neighbour table, port 11443 found" "$(cat "$CASE/endpoint" 2>/dev/null)" 192.0.2.10:11443
 grep -q ':443/' "$CASE/curl.log" && ok "  443 was tried first" || bad "  443 was tried first"
 grep -q secret-key "$CASE/curl.log" && bad "  the key must not be on curl's command line" || ok "  the key is not on curl's command line"
 grep -q 'X-API-KEY: secret-key' "$CASE/curl.stdin" && ok "  the key is sent to curl on stdin" || bad "  the key is sent to curl on stdin"
 expect "  VM left restored and stopped" "$(actions)" "rollback Inicial start rollback Inicial"
 
-new_case agent; FAKE_GUEST='"ip-address" : "127.0.0.1", "ip-address" : "fe80::1", "ip-address" : "10.0.0.7"' FAKE_NEIGH="$NEIGH" FAKE_CURL_OK=10.0.0.7:443 E2E_SKIP_WAIT= E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
+new_case agent; FAKE_GUEST='"ip-address" : "127.0.0.1", "ip-address" : "fe80::1", "ip-address" : "10.0.0.7"' FAKE_NEIGH="$NEIGH" FAKE_CURL_OK=10.0.0.7:443 E2E_SKIP_WAIT='' E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
 expect "guest agent address wins over the neighbour table (loopback and IPv6 skipped)" "$(cat "$CASE/endpoint" 2>/dev/null)" 10.0.0.7:443
 
-new_case hostgiven; UNIFI_VM_HOST=192.0.2.10 FAKE_CURL_OK=192.0.2.10:11443 E2E_SKIP_WAIT= E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
+new_case hostgiven; UNIFI_VM_HOST=192.0.2.10 FAKE_CURL_OK=192.0.2.10:11443 E2E_SKIP_WAIT='' E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
 expect "host given: only the port is found" "$(cat "$CASE/endpoint" 2>/dev/null)" 192.0.2.10:11443
 grep -q 'neigh' "$CASE/ssh.log" && bad "  no discovery needed" || ok "  Proxmox was not asked for the address"
 
-new_case exact; UNIFI_VM_HOST=1.2.3.4:8443 FAKE_CURL_OK=1.2.3.4:8443 E2E_SKIP_WAIT= E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
+new_case exact; UNIFI_VM_HOST=1.2.3.4:8443 FAKE_CURL_OK=1.2.3.4:8443 E2E_SKIP_WAIT='' E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
 expect "host:port given is used as is" "$(cat "$CASE/endpoint" 2>/dev/null)" 1.2.3.4:8443
 grep -q '11443\|:443/' "$CASE/curl.log" && bad "  no other port probed" || ok "  no other port was probed"
 
-new_case portlist; UNIFI_VM_HOST=1.2.3.4 UNIFI_VM_PORT=8443 FAKE_CURL_OK=1.2.3.4:8443 E2E_SKIP_WAIT= E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
+new_case portlist; UNIFI_VM_HOST=1.2.3.4 UNIFI_VM_PORT=8443 FAKE_CURL_OK=1.2.3.4:8443 E2E_SKIP_WAIT='' E2E_CMD="echo \$UNIFI_VM_ENDPOINT >$CASE/endpoint" "$DIR/run.sh" >/dev/null 2>&1
 expect "UNIFI_VM_PORT overrides the port list" "$(cat "$CASE/endpoint" 2>/dev/null)" 1.2.3.4:8443
 
-new_case silent; UNIFI_VM_HOST=1.2.3.4 UNIFI_VM_READY_TIMEOUT=1 FAKE_CURL_401=1.2.3.4:443 E2E_SKIP_WAIT= E2E_CMD="echo tests >>$CASE/actions.log" "$DIR/run.sh" >/dev/null 2>"$CASE/err"
+new_case silent; UNIFI_VM_HOST=1.2.3.4 UNIFI_VM_READY_TIMEOUT=1 FAKE_CURL_401=1.2.3.4:443 E2E_SKIP_WAIT='' E2E_CMD="echo tests >>$CASE/actions.log" "$DIR/run.sh" >/dev/null 2>"$CASE/err"
 expect "API never answers 200: run fails" "$?" 1
 grep -q 'last probe: 1.2.3.4:11443 answered HTTP 000' "$CASE/err" && ok "  the message says what was last seen" || bad "  the message says what was last seen" "$(tail -3 "$CASE/err")"
 expect "  tests did not run, VM still restored and stopped" "$(actions)" "rollback Inicial start rollback Inicial"
 
-new_case spa; UNIFI_VM_HOST=1.2.3.4 UNIFI_VM_READY_TIMEOUT=1 FAKE_CURL_HTML=1.2.3.4:11443 E2E_SKIP_WAIT= E2E_CMD="echo tests >>$CASE/actions.log" "$DIR/run.sh" >/dev/null 2>"$CASE/err"
+new_case spa; UNIFI_VM_HOST=1.2.3.4 UNIFI_VM_READY_TIMEOUT=1 FAKE_CURL_HTML=1.2.3.4:11443 E2E_SKIP_WAIT='' E2E_CMD="echo tests >>$CASE/actions.log" "$DIR/run.sh" >/dev/null 2>"$CASE/err"
 expect "a web page answering 200 is not the API: run fails" "$?" 1
 grep -q '1.2.3.4:11443 answered HTTP 200 (not JSON: text/html)' "$CASE/err" && ok "  the message says it was a web page" || bad "  the message says it was a web page" "$(tail -3 "$CASE/err")"
 expect "  tests did not run" "$(actions)" "rollback Inicial start rollback Inicial"
 
-new_case badport; UNIFI_VM_PORT='443;x' E2E_SKIP_WAIT= E2E_CMD="true" "$DIR/run.sh" >/dev/null 2>&1
+new_case badport; UNIFI_VM_PORT='443;x' E2E_SKIP_WAIT='' E2E_CMD="true" "$DIR/run.sh" >/dev/null 2>&1
 expect "bad port setting is refused" "$?" 1
 expect "  before the VM is touched" "$(actions)" ""
-new_case badhost; UNIFI_VM_HOST='-oProxyCommand=x' E2E_SKIP_WAIT= E2E_CMD="true" "$DIR/run.sh" >/dev/null 2>&1
+new_case badhost; UNIFI_VM_HOST='-oProxyCommand=x' E2E_SKIP_WAIT='' E2E_CMD="true" "$DIR/run.sh" >/dev/null 2>&1
 expect "bad host setting is refused" "$?" 1
 expect "  before the VM is touched" "$(actions)" ""
 
 echo "virtual devices (opt-in)"
 EMU=ghcr.io/jamesbraid/unifi-emu:0.5.2
-emu_env() { env UNIFI_VM_HOST=1.2.3.4 FAKE_CURL_OK=1.2.3.4:443 E2E_SKIP_WAIT= UNIFI_EMU_IMAGE=$EMU "$@"; }
+emu_env() { env UNIFI_VM_HOST=1.2.3.4 FAKE_CURL_OK=1.2.3.4:443 E2E_SKIP_WAIT='' UNIFI_EMU_IMAGE=$EMU "$@"; }
 runs() { grep '^run ' "$CASE/docker.log"; }
 
 new_case emu; emu_env E2E_CMD="echo \$UNIFI_EMU_RUNNING >$CASE/flag; echo tests >>$CASE/actions.log" "$DIR/run.sh" >/dev/null 2>"$CASE/err"
@@ -268,7 +268,7 @@ new_case emudown; emu_env FAKE_DOCKER_FAIL=1 E2E_CMD="echo tests >>$CASE/actions
 expect "container that cannot start: run fails" "$?" 1
 expect "  tests did not run, VM restored" "$(actions)" "rollback Inicial start docker-rm docker-run docker-rm rollback Inicial"
 
-new_case emuoff; UNIFI_VM_HOST=1.2.3.4 FAKE_CURL_OK=1.2.3.4:443 E2E_SKIP_WAIT= E2E_CMD=true "$DIR/run.sh" >/dev/null 2>&1
+new_case emuoff; UNIFI_VM_HOST=1.2.3.4 FAKE_CURL_OK=1.2.3.4:443 E2E_SKIP_WAIT='' E2E_CMD=true "$DIR/run.sh" >/dev/null 2>&1
 expect "without UNIFI_EMU_IMAGE docker is never called" "$(wc -l <"$CASE/docker.log")" 0
 
 for bad in 'img; reboot' 'Img/Upper' '-oops'; do

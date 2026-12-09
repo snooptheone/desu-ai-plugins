@@ -8,10 +8,14 @@ compatibility, or portability to other worker models).
 ```bash
 bash plugins/shunt-agy/evals/run.sh
 bash plugins/desustack/tests/run.sh
+bash scripts/static-check.sh
 ```
 
 The second line is the `desustack` hook evals and `grill-ui` tests; it needs `python3`, `jq` and Node 20+
-(about 25s). The `shunt-agy` run takes about 1s. Neither run needs `agy` or network access. CI runs both on every PR — a red build means the PR isn't mergeable as-is.
+(about 25s). The `shunt-agy` run takes about 1s. The third is the static check (`py_compile` on `.py`,
+`node --check` on `.js`/`.mjs`, `shellcheck --severity=warning` on shell scripts); it needs `python3`,
+`node` and `shellcheck`. None needs `agy` or network access. CI runs all three on every PR — a red build
+means the PR isn't mergeable as-is.
 
 If you have an authenticated `agy` CLI and want to sanity-check real token savings:
 

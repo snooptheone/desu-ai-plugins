@@ -4,6 +4,7 @@ Marketplace repository for Claude Code plugins: `shunt-agy`, `unifi`, and `desus
 
 ## Repo-wide invariants
 
+- Before committing code under `plugins/` or `scripts/`, run `bash scripts/static-check.sh` (`py_compile`, `node --check`, `shellcheck --severity=warning`; needs `python3`, `node`, `shellcheck`). CI runs it too.
 - Never read or print `~/.config/desu-ai-plugins/unifi-vm.env` or run real-VM UniFi e2e scripts directly. Run only `bash plugins/unifi/tests/e2e/selftest.sh` and hand real-VM commands to the user.
 
 ## Plugin docs

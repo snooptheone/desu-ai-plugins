@@ -78,9 +78,9 @@ small_res=$(first_tool_result "$LOGS/small.jsonl")
 
 echo "Integration (real claude CLI)"
 cat "$LOGS"/*.jsonl | grep -q "validation failed"; check "no hook schema validation errors" $((! $?))
-[ "$(hook_decisions "$LOGS/big.jsonl")" = "deny" ]; check "large Read: hook event records permissionDecision=deny" $?
-[ -z "$(hook_decisions "$LOGS/small.jsonl")" ]; check "small Read: hook event is silent (allow)" $?
-[ -z "$(hook_decisions "$LOGS/image.jsonl")" ]; check "binary Read: hook event is silent (allow)" $?
+rc=0; [ "$(hook_decisions "$LOGS/big.jsonl")" = "deny" ] || rc=1; check "large Read: hook event records permissionDecision=deny" "$rc"
+rc=0; [ -z "$(hook_decisions "$LOGS/small.jsonl")" ] || rc=1; check "small Read: hook event is silent (allow)" "$rc"
+rc=0; [ -z "$(hook_decisions "$LOGS/image.jsonl")" ] || rc=1; check "binary Read: hook event is silent (allow)" "$rc"
 echo "$big_res" | grep -q "File is 400 lines"; check "large Read: model receives the deny reason" $?
 echo "$big_res" | grep -q "399.399"; check "large Read: file content is not returned" $((! $?))
 echo "$small_res" | grep -q "10.10"; check "small Read: real file content is returned" $?
