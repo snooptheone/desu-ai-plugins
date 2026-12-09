@@ -54,7 +54,18 @@ All hooks are Python 3 scripts with no dependencies. Enabling the plugin enables
 
 `<config dir>` is `CLAUDE_CONFIG_DIR` when set, otherwise `~/.claude`.
 
-Run the hook evals and the `grill-ui` tests with `bash plugins/desustack/tests/run.sh` (needs `python3`, `jq` and Node 20+).
+Run the hook evals and the `grill-ui` tests with `bash plugins/desustack/tests/run.sh` (needs `python3`, `jq` and Node 20+). The full run takes about 25s.
+
+For a faster inner loop, pass one or more filters. Each is a substring of a section name, OR-matched, and runs once in canonical order:
+
+```bash
+bash plugins/desustack/tests/run.sh gate            # implement-review-gate
+bash plugins/desustack/tests/run.sh bash premise    # bash-guard and premise-guard
+bash plugins/desustack/tests/run.sh hooks           # every section except grill-ui (about 6s)
+bash plugins/desustack/tests/run.sh --list          # section names
+```
+
+An unknown flag or a filter that matches no section exits `2`. A filtered run ends with `FILTERED (...): N passed, M failed — not a full run`. Run the full suite, with no filter, before opening a PR.
 
 ## Agent
 
