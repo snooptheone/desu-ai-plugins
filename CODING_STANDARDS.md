@@ -29,7 +29,7 @@ Review judgement calls that linters and CI cannot check. Implementation navigati
 - Output matches the contract in `docs/agents/claude-hooks.md` for the hook event. A shape Claude Code rejects is a bug.
 - Every hook fails open on an unexpected error. A guard that blocks on its own crash stops unrelated work.
 - Flow and write guards (`hooks-write-guard.py`, `implement-review-gate.py`, `mattpocock-plugin-fallback.py`) emit a `systemMessage` saying the guard is off when they fail open.
-- A high-frequency guard (`bash-guard.py`) may fail open silently, since a warning would repeat on every command. A new hook follows the same split: a guard that runs once per flow or write warns, one that runs on every command may stay silent.
+- A high-frequency guard (`bash-guard.py`, `quiet-output.py`, `premise-guard.py`) may fail open silently, since a warning would repeat on every command. A new hook follows the same split: a guard that runs once per flow or write warns, one that runs on every command may stay silent.
 
 ## Per plugin
 
