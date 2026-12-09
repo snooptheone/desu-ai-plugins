@@ -523,7 +523,8 @@ const BODY_ROUTES = Object.entries(BODY_RULES).map(([k, rule]) => {
 const readableHint = (hint) => hint.replace('{siteId}', '<site>');
 
 // Returns the keys that the body of this request may carry; throws when the API would refuse the body.
-function checkBody(method, p, what, body) {
+function checkBody(method, p, body) {
+  const what = p.replace(/^sites\/[^/]+\//, '');
   const hit = BODY_ROUTES.find((r) => r.method === method && r.re.test(p));
   if (!hit) throw new Error(`No body rules for ${method} ${what}; regenerate mcp/body-rules.json`);
   const { rule } = hit;
@@ -568,7 +569,7 @@ async function planChange(a) {
     throw new Error('body must be a non-empty JSON object');
   }
   const body = method === 'DELETE' ? undefined : a.body;
-  const writable = body && checkBody(method, p, p.replace(/^sites\/[^/]+\//, ''), body);
+  const writable = body && checkBody(method, p, body);
 
   const readPath = route[2](p);
   const readQuery = /(?:ordering|hotspot\/vouchers)$/.test(p) ? query : '';
