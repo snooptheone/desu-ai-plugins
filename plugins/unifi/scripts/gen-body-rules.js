@@ -131,14 +131,13 @@ function subsetOf(spec) {
   });
 }
 
-module.exports = { buildRules, subsetOf, RULES_FILE, SUBSET_FILE };
+module.exports = { buildRules, RULES_FILE, SUBSET_FILE };
 
 if (require.main === module) {
   const file = process.argv[2];
   if (!file) { console.error('usage: gen-body-rules.js <openapi.json>'); process.exit(2); }
   const spec = JSON.parse(fs.readFileSync(file, 'utf8'));
   const subset = subsetOf(spec);
-  fs.mkdirSync(path.dirname(SUBSET_FILE), { recursive: true });
   fs.writeFileSync(SUBSET_FILE, `${JSON.stringify(subset, null, 1)}\n`);
   // Built from the subset, so the committed table is exactly what the drift test rebuilds.
   fs.writeFileSync(RULES_FILE, `${JSON.stringify(buildRules(subset), null, 1)}\n`);
