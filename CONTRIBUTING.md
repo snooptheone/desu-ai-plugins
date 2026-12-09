@@ -10,8 +10,8 @@ bash plugins/shunt-agy/evals/run.sh
 bash plugins/desustack/tests/run.sh
 ```
 
-The second line is the `desustack` hook evals; it needs `python3` and `jq`. Neither run needs `agy` or
-network access (~1s each). CI runs both on every PR — a red build means the PR isn't mergeable as-is.
+The second line is the `desustack` hook evals and `grill-ui` tests; it needs `python3`, `jq` and Node 20+
+(about 25s). The `shunt-agy` run takes about 1s. Neither run needs `agy` or network access. CI runs both on every PR — a red build means the PR isn't mergeable as-is.
 
 If you have an authenticated `agy` CLI and want to sanity-check real token savings:
 
