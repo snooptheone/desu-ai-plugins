@@ -605,12 +605,12 @@ done
 # --- runner-cli: the argument contract of this script (bad input must fail, not run nothing)
 sec_runner_cli() {
   local self="${BASH_SOURCE[0]}" rc
-  for bad in nope '' -k; do
+  for bad in nope '' -gate; do
     bash "$self" "$bad" > /dev/null 2>&1; rc=$?
     [ "$rc" -eq 2 ] && check "runner-cli: '$bad' exits 2" 0 "" || check "runner-cli: '$bad' exits 2" 1 "rc=$rc"
   done
   out="$(bash "$self" --list 2>&1)"; rc=$?
-  { [ "$rc" -eq 0 ] && [[ "$out" == *grill-ui* ]] && [[ "$out" == *hooks* ]]; } && check "runner-cli: --list exits 0 and names the targets" 0 "" || check "runner-cli: --list exits 0 and names the targets" 1 "rc=$rc $out"
+  { [ "$rc" -eq 0 ] && [[ "$out" == *grill-ui* ]] && [[ "$out" == *alias* ]]; } && check "runner-cli: --list exits 0 and names the targets" 0 "" || check "runner-cli: --list exits 0 and names the targets" 1 "rc=$rc $out"
 }
 
 sec_grill_ui() {
