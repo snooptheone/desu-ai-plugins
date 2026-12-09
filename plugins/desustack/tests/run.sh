@@ -288,12 +288,12 @@ echo 3 > "$R/tests/t.py"; echo 3 > "$R/src/d.txt"; fix tests_and_unknown
 blocked "gate: tests plus an unknown file count as code"  "$(stop_event "$c" false "$R")"
 echo 4 > "$R/tests/t.py"; fix nonrepo
 allow   "gate: a git error fails open"                    $G "$(stop_event "$c" false "$T")"
-hashless() { # name, then the commit counts: the output has no `[branch sha]` line, as under rtk
-  case_ "hashless-$1" "$judged"; git_run "$c" 'git commit -m fix' false "ok 1 file changed, 1 insertion(+)"
+hashless() { # name, then the commit counts: the output has no `[branch sha]` line, as under `rtk git commit -q`
+  case_ "hashless-$1" "$judged"; git_run "$c" 'git commit -m fix' false "ok"
 }
 echo 6 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t; hashless tests
 allow   "gate: a hashless commit is judged by HEAD (tests only)" $G "$(stop_event "$c" false "$R")"
-git_run "$c" 'git commit -m fix2' false "ok 1 file changed, 1 insertion(+)"
+git_run "$c" 'git commit -m fix2' false "ok"
 blocked "gate: two hashless commits: the older one cannot be told apart, so code" "$(stop_event "$c" false "$R")"
 edit src/a.py 's/x + 2/x + 3/'; rgit add -A; rgit commit -qm code; codesha="$(rgit rev-parse --short HEAD)"; hashless code
 blocked "gate: a hashless commit is judged by HEAD (code)" "$(stop_event "$c" false "$R")"
@@ -315,7 +315,7 @@ blocked "gate: a mode change is code"                     "$(stop_event "$c" fal
 edit src/a.py '1s/python3/python2/'; fix shebang
 blocked "gate: a shebang change in .py is code"           "$(stop_event "$c" false "$R")"
 echo 7 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t7
-case_ hashless-sub "$judged"; d="${c%.jsonl}/subagents"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m fix' false "ok 1 file changed"
+case_ hashless-sub "$judged"; d="${c%.jsonl}/subagents"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m fix' false "ok"
 blocked "gate: a hashless subagent commit is code, HEAD says nothing of its worktree" "$(stop_event "$c" false "$R")"
 echo 5 > "$R/tests/t.py"; rgit add -A; rgit commit -qm t
 case_ unreviewed "$armed"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
@@ -323,6 +323,12 @@ blocked "gate: a tests-only commit with no review blocks" "$(stop_event "$c" fal
 case_ lost "$armed"; git_run "$c" 'git commit -m feature'; review "$c"; stopped "$c"
 git_run "$c" 'git commit -m feature2' false "[main $codesha] x"; stopped "$c"; git_run "$c" 'git commit -m fix' false "[main $(rgit rev-parse --short HEAD)] fix"
 blocked "gate: a commit left unreviewed by a judged Stop is not covered by an older review" "$(stop_event "$c" false "$R")"
+# real `rtk 1.3.0 git commit` prints `ok <sha>`; the hash is there, so HEAD is never consulted
+rtk_commit() { rgit add -A; rgit commit -qm rtk; git_run "$c" 'rtk git commit -m rtk' false "ok $(rgit rev-parse --short HEAD)"; }
+case_ rtk-exempt "$judged"; echo 20 > "$R/tests/t.py"; rtk_commit; echo 20 > "$R/docs/x.txt"; rtk_commit
+allow   "gate: two exempt commits under rtk (ok <sha>) after a review pass" $G "$(stop_event "$c" false "$R")"
+case_ rtk-code "$judged"; echo 20 > "$R/tests/t.py"; rtk_commit; edit src/a.py 's/x + 3/x + 4/'; rtk_commit
+blocked "gate: an unreviewed code commit under rtk (ok <sha>) blocks" "$(stop_event "$c" false "$R")"
 
 # subagents write their own transcript next to the session's
 case_ sub "$armed"; main="$c"; d="${c%.jsonl}/subagents/workflows"; mkdir -p "$d"; git_run "$d/agent-1.jsonl" 'git commit -m x'
