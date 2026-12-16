@@ -36,7 +36,7 @@ None of them pushes, posts or merges on its own. Each outward step needs your re
 |---|---|
 | `grill-ui` | Run mattpocock's grilling on a local browser page. Each question is a card with its own thread. Answer in any order, then press Send. |
 
-`grill-ui` takes its method from the `grilling` and `domain-modeling` skills of [mattpocock/skills](https://github.com/mattpocock/skills), installed with `npx skills` or as the `mattpocock-skills` plugin. "Finish and draft spec" has the agent read the personal `to-spec` skill, draft the spec in the chat, and publish only after you approve it there. Sessions are stored in `~/.grill-ui` (`GRILL_HOME` overrides it). Using the page from a second machine is untested.
+`grill-ui` takes its method from the `grilling` and `domain-modeling` skills of [mattpocock/skills](https://github.com/mattpocock/skills), installed with `npx skills` or as the `mattpocock-skills` plugin. "Finish and draft spec" has the agent read the personal `to-spec` skill, draft the spec in the chat, and publish only after you approve it there. "Finish and draft tickets" does the same with `to-tickets`, without a spec. Sessions are stored in `~/.grill-ui` (`GRILL_HOME` overrides it). Using the page from a second machine is untested.
 
 ## Hooks
 

@@ -539,10 +539,15 @@ async function send() {
   if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
 }
 // Finish is not staged: confirming ships everything staged plus the finish action in one event, right away.
-async function finishNow(spec) {
+const FINISH = {
+  plain: { label: "Finish grill", confirm: "Finish this grill? Everything staged goes with it and the agent stops.", done: "to turn the decisions into a spec or tickets, run to-spec or to-tickets in the chat." },
+  spec: { label: "Finish and draft spec", confirm: "Finish and draft the spec? Everything staged goes with it; the agent drafts the spec in the chat and asks there before publishing.", done: "the spec draft comes in the chat; nothing is published without your approval there." },
+  tickets: { label: "Finish and draft tickets", confirm: "Finish and draft tickets? Everything staged goes with it; the agent drafts the tickets in the chat, with no spec, and asks there before publishing.", done: "the ticket drafts come in the chat; nothing is published without your approval there." },
+};
+async function finishNow(kind) {
   if (sendState(false).disabled || isFinishing()) return;
   carryTyped();
-  const actions = buildActions().concat([{ type: "finish", ...(spec ? { spec: true } : {}), ...(visual() ? { subagent: useSubagent() } : {}) }]);
+  const actions = buildActions().concat([{ type: "finish", ...(kind !== "plain" ? { [kind]: true } : {}), ...(visual() ? { subagent: useSubagent() } : {}) }]);
   const j = await post(actions);
   if (j) { local.pending.push({ seq: j.seq, at: new Date().toISOString(), actions }); local.staged = {}; local.vfeedback = []; confirmFinish = false; commit(); }
 }
@@ -592,7 +597,7 @@ function withThreadScroll(fn) {
 }
 function renderBanner() {
   const b = $("banner");
-  if (S && S.finished) { b.className = "show done"; b.textContent = `Finished${S.finished.at ? " at " + timeOf(S.finished.at) : ""} · ${S.finished.spec ? "the spec draft comes in the chat; nothing is published without your approval there." : "to turn the decisions into a spec, run to-spec in the chat."}${S.finished.visual ? " Visual: " + S.finished.visual : ""}`; }
+  if (S && S.finished) { b.className = "show done"; b.textContent = `Finished${S.finished.at ? " at " + timeOf(S.finished.at) : ""} · ${FINISH[S.finished.spec ? "spec" : S.finished.tickets ? "tickets" : "plain"].done}${S.finished.visual ? " Visual: " + S.finished.visual : ""}`; }
   else if (gone) { b.className = "show"; b.textContent = "Server gone. Resume the grill from the terminal; this tab reconnects by itself."; }
   else { b.className = ""; b.textContent = ""; }
 }
@@ -818,16 +823,17 @@ function renderFooter() {
   const fa = $("finish-area");
   if (locked()) fa.innerHTML = "";
   else if (isFinishing()) fa.innerHTML = `<button id="finish" type="button" disabled><span class="spin"></span>Finishing…</button>`;
-  else if (confirmFinish) fa.innerHTML = `<span class="confirm">${confirmFinish === "spec" ? "Finish and draft the spec? Everything staged goes with it; the agent drafts the spec in the chat and asks there before publishing." : "Finish this grill? Everything staged goes with it and the agent stops."} <button id="finish-yes" class="ready" type="button">${confirmFinish === "spec" ? "Finish and draft spec" : "Finish grill"}</button><button id="finish-no" type="button">Cancel</button></span>`;
+  else if (confirmFinish) fa.innerHTML = `<span class="confirm">${FINISH[confirmFinish].confirm} <button id="finish-yes" class="ready" type="button">${FINISH[confirmFinish].label}</button><button id="finish-no" type="button">Cancel</button></span>`;
   else {
     const a = (S && S.agent) || {}; const gate = sendState(false);
     const ready = allSettled() && a.status !== "working" && !lp && !gone;
     const attrs = `type="button"${gate.disabled ? " disabled" : ""}${gate.disabled && gate.why ? ` title="${esc(gate.why)}"` : ""}`;
-    fa.innerHTML = `<button id="finish" class="${ready ? "ready" : ""}" ${attrs}>Finish grill</button> <button id="finish-spec" ${attrs}>Finish and draft spec</button>`;
+    fa.innerHTML = `<button id="finish" class="${ready ? "ready" : ""}" ${attrs}>Finish grill</button> <button id="finish-spec" ${attrs}>Finish and draft spec</button> <button id="finish-tickets" ${attrs}>Finish and draft tickets</button>`;
   }
   const f = $("finish"); if (f && !f.disabled) f.onclick = () => { confirmFinish = "plain"; render(); };
   const fs = $("finish-spec"); if (fs && !fs.disabled) fs.onclick = () => { confirmFinish = "spec"; render(); };
-  const fy = $("finish-yes"); if (fy) fy.onclick = () => finishNow(confirmFinish === "spec");
+  const ft = $("finish-tickets"); if (ft && !ft.disabled) ft.onclick = () => { confirmFinish = "tickets"; render(); };
+  const fy = $("finish-yes"); if (fy) fy.onclick = () => finishNow(confirmFinish);
   const fn = $("finish-no"); if (fn) fn.onclick = () => { confirmFinish = false; render(); };
   renderSend();
 }

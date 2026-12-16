@@ -1332,7 +1332,15 @@ test("serve --open: no opener (headless) or a failing one leaves one stderr note
   }
 });
 
-test("patch: finished.spec is a boolean; the page offers both ways to finish", () => {
+test("patch: finished.tickets is a boolean", () => {
+  const { session } = newSession(tmp("grill-tickets-"));
+  const patch = (p) => spawnSync(process.execPath, [SERVER, "patch", "--session", session], { input: JSON.stringify(p), encoding: "utf8", env });
+  assert.equal(patch({ finished: { tickets: "yes" } }).status, 2);
+  assert.equal(patch({ finished: { tickets: true } }).status, 0);
+  assert.equal(JSON.parse(readFileSync(join(session, "state.json"), "utf8")).finished.tickets, true);
+});
+
+test("patch: finished.spec is a boolean; the page offers the three ways to finish", () => {
   const { session } = newSession(tmp("grill-spec-"));
   const patch = (p) => spawnSync(process.execPath, [SERVER, "patch", "--session", session], { input: JSON.stringify(p), encoding: "utf8", env });
   assert.equal(patch({ finished: { spec: "yes" } }).status, 2);
@@ -1341,7 +1349,7 @@ test("patch: finished.spec is a boolean; the page offers both ways to finish", (
   assert.equal(state.finished.spec, true);
   assert.ok(state.finished.at);
   const page = readFileSync(join(dirname(SERVER), "page.html"), "utf8");
-  for (const needle of ['id="finish"', 'id="finish-spec"', "spec: true", "finishNow(confirmFinish === \"spec\")"]) assert.ok(page.includes(needle), needle);
+  for (const needle of ['id="finish"', 'id="finish-spec"', 'id="finish-tickets"', "{ [kind]: true }", "finishNow(confirmFinish)"]) assert.ok(page.includes(needle), needle);
   assert.ok(!page.includes("design doc"), "page still mentions a design doc");
 });
 

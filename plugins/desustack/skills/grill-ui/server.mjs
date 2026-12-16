@@ -701,6 +701,7 @@ function validateState(s) {
     need(isObj(s.finished), 'finished must be an object ({"spec","visual","at"})');
     texts(s.finished, ["visual", "at"], "finished");
     check(s.finished, "spec", bool, "finished.spec must be true or false");
+    check(s.finished, "tickets", bool, "finished.tickets must be true or false");
   }
   if ("agent" in s) {
     need(isObj(s.agent), "agent must be an object");

@@ -122,10 +122,11 @@ Text typed in the chat that clearly answers one open question is recorded the sa
 
 A `finish` action, or the user saying finish in the chat. If a draw is in flight, let it land first.
 
-1. Patch `"finished": {"spec": <the action's spec, else false>}`, plus `"visual": "<session>/visual.html"` inside `finished` when one exists, plus `agent` as in a normal send.
+1. Patch `"finished": {"spec": <the action's spec, else false>}` (`"finished": {"tickets": true}` when the action has `tickets`), plus `"visual": "<session>/visual.html"` inside `finished` when one exists, plus `agent` as in a normal send.
 2. With `spec`, check that `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/to-spec/SKILL.md` exists. If it does not, patch `finished` with `spec: false` and `"note": "to-spec was not found. Type /mattpocock-skills:to-spec in the chat."`.
+   With `tickets`, do the same check for `skills/to-tickets/SKILL.md`; if it is missing, patch `finished` with `tickets: false` and `"note": "to-tickets was not found. Type /mattpocock-skills:to-tickets in the chat."`.
 3. Stop the server. Check `url --session <session>`, then run `sleep 5; kill <pid>` as a background Bash call, with the `pid` from `<session>/server.json`. The delay lets the page read the finished state first. Do not start another wait.
-4. Without `spec`, report the decisions in the chat in a few lines and give the command for later: `/to-spec`, or `/mattpocock-skills:to-spec` where the personal skill is absent.
+4. Without `spec` or `tickets`, report the decisions in the chat in a few lines and give the command for later: `/to-spec`, or `/mattpocock-skills:to-spec` where the personal skill is absent.
 
 ### Drafting the spec
 
@@ -134,6 +135,10 @@ The user's click on "Finish and draft spec" is their request to run `to-spec`, w
 - In a resumed or compacted chat, first load the Resume summary and the threads (`jq -c '.questions[] | {id, thread}' <session>/state.json`). Draft from what they say, never from option letters.
 - Where specs go: in a git repository, what `docs/agents/issue-tracker.md` says. If that file is missing, ask the user to run `/setup-matt-pocock-skills`. Outside git, a local file at `.scratch/<feature>/spec.md`.
 - Show the full draft in the chat. Publish or write it only after the user approves it there.
+
+### Drafting the tickets
+
+The user's click on "Finish and draft tickets" is their request to run `to-tickets` on the grill, with no spec first. Read `to-tickets/SKILL.md` and follow it, with the same limits as the spec: load the summary and threads in a resumed chat, publish where `docs/agents/issue-tracker.md` says (outside git, local files), and publish only after the user approves the breakdown in the chat.
 
 ## Visualize
 
@@ -156,7 +161,7 @@ One artifact for the whole grill: a `prototype` when the topic is a user interfa
   "agent": { "status": "waiting|working", "since": "ISO", "handled": 3 },
   "note": "optional sentence above the question list",
   "docsAllowed": true,                                   // only outside git
-  "finished": { "spec": false, "visual": "/abs/visual.html", "at": "ISO" },
+  "finished": { "spec": false, "tickets": false, "visual": "/abs/visual.html", "at": "ISO" },
   "visual": { "kind": "prototype|diagram", "version": 3, "at": "ISO", "note": "…", "stale": false,
               "drawing": { "since": "ISO", "seq": 12 }, "queued": ["…"], "thread": [] },
   "terms": [{ "term": "…", "def": "…", "avoid": ["…"] }],
@@ -183,5 +188,5 @@ Send lines:
   { "q": "q8", "type": "thread", "text": "…" },
   { "q": "q17", "type": "defer" }, { "q": "q3", "type": "reopen" }, { "q": "q9", "type": "explore" },
   { "type": "visualize", "subagent": true }, { "type": "visual-feedback", "text": "…", "subagent": true },
-  { "type": "finish", "spec": true, "subagent": true } ] }
+  { "type": "finish", "spec": true, "subagent": true } ] }   // or "tickets": true
 ```
